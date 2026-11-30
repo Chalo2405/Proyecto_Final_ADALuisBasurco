@@ -1,0 +1,21 @@
+{
+  "nombre": "Ejemplo de la propuesta",
+  "velocidad_caminata": 1.2,
+  "nodos": [
+    {"id": "A101", "nombre": "Aula 101", "tipo": "aula", "piso": 1, "x": 100, "y": 120},
+    {"id": "PA", "nombre": "Pasillo A", "tipo": "pasillo", "piso": 1, "x": 280, "y": 120},
+    {"id": "E1", "nombre": "Escalera 1", "tipo": "escalera", "piso": 1, "x": 280, "y": 300},
+    {"id": "HALL", "nombre": "Hall", "tipo": "hall", "piso": 1, "x": 500, "y": 300},
+    {"id": "SP", "nombre": "Salida principal", "tipo": "salida", "piso": 1, "x": 720, "y": 300},
+    {"id": "PB", "nombre": "Pasillo B", "tipo": "pasillo", "piso": 1, "x": 560, "y": 120},
+    {"id": "SE", "nombre": "Salida de emergencia", "tipo": "salida", "piso": 1, "x": 760, "y": 120}
+  ],
+  "aristas": [
+    {"origen": "A101", "destino": "PA", "distancia": 5},
+    {"origen": "PA", "destino": "E1", "distancia": 12},
+    {"origen": "E1", "destino": "HALL", "distancia": 8},
+    {"origen": "HALL", "destino": "SP", "distancia": 10},
+    {"origen": "PA", "destino": "PB", "distancia": 20},
+    {"origen": "PB", "destino": "SE", "distancia": 6}
+  ]
+}
