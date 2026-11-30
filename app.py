@@ -78,3 +78,90 @@ def api_edificio(nombre):
         aristas.append({"origen": origen, "destino": destino, "distancia": distancia})
 
     return jsonify({"nombre": grafo.nombre, "nodos": nodos, "aristas": aristas})
+
+
+@app.route("/api/ruta", methods=["POST"])
+def api_ruta():
+    """
+    Body JSON: {edificio, origen, bloqueadas: [[a, b], ...], criterio}
+    criterio = "distancia" (Dijkstra) o "tramos" (BFS).
+    """
+    datos = request.get_json(silent=True)
+    if not datos:
+        return error("Se esperaba un cuerpo JSON.")
+
+    # --- Validación de entradas ---
+    grafo_original = cargar_edificio(datos.get("edificio", ""))
+    if grafo_original is None:
+        return error("El edificio indicado no existe.", 404)
+
+    origen = datos.get("origen")
+    if not grafo_original.existe_nodo(origen):
+        return error("El ambiente de origen '" + str(origen) + "' no existe en el edificio.")
+
+    criterio = datos.get("criterio", "distancia")
+    if criterio not in ("distancia", "tramos"):
+        return error("El criterio debe ser 'distancia' o 'tramos'.")
+
+    bloqueadas = datos.get("bloqueadas", [])
+    if not isinstance(bloqueadas, list) or any(
+        not isinstance(par, list) or len(par) != 2 for par in bloqueadas
+    ):
+        return error("'bloqueadas' debe ser una lista de pares [a, b].")
+
+    # --- Cálculo ---
+    grafo = grafo_original.copia_sin_aristas(bloqueadas)
+    salidas = grafo.salidas()
+
+    # Dijkstra multifuente se ejecuta SIEMPRE (una sola vez) porque con él
+    # se arma la tabla de salida asignada para todos los ambientes.
+    distancia, previo, salida_asignada = dijkstra_multifuente(grafo, salidas)
+
+    tabla = []
+    for nodo in grafo.nodos():
+        if grafo.datos_nodos[nodo].get("tipo") == "salida":
+            continue
+        alcanzable = distancia[nodo] != INFINITO
+        tabla.append({
+            "id": nodo,
+            "nombre": grafo.nombre_de(nodo),
+            "salida": grafo.nombre_de(salida_asignada[nodo]) if alcanzable else None,
+            "distancia": distancia[nodo] if alcanzable else None,
+        })
+
+    # Ruta según el criterio elegido
+    if criterio == "distancia":
+        if distancia[origen] == INFINITO:
+            ruta = None
+        else:
+            ruta = reconstruir_ruta(previo, origen)
+            total = distancia[origen]
+    else:
+        ruta, _tramos = ruta_menos_tramos(grafo, origen, salidas)
+        if ruta is not None:
+            total = distancia_de_ruta(grafo, ruta)
+
+    if ruta is None:
+        return jsonify({
+            "encontrada": False,
+            "mensaje": "No existe una salida alcanzable desde "
+                       + grafo.nombre_de(origen) + ". Revise las conexiones bloqueadas.",
+            "tabla": tabla,
+        })
+
+    return jsonify({
+        "encontrada": True,
+        "criterio": criterio,
+        "ruta": ruta,
+        "ruta_nombres": [grafo.nombre_de(n) for n in ruta],
+        "distancia_total": total,
+        "numero_tramos": len(ruta) - 1,
+        "salida": ruta[-1],
+        "salida_nombre": grafo.nombre_de(ruta[-1]),
+        "tiempo_estimado": round(total / grafo.velocidad_caminata, 1),
+        "tabla": tabla,
+    })
+
+
+if __name__ == "__main__":
+    app.run(debug=True)
