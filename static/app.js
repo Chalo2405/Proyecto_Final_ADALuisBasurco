@@ -203,3 +203,145 @@ function dibujarPisos(minX, ancho) {
     }
   }
 }
+
+// ----------------------------------------------------------
+// Interacción
+// ----------------------------------------------------------
+function alternarBloqueo(clave) {
+  if (estado.bloqueadas.has(clave)) {
+    estado.bloqueadas.delete(clave);
+  } else {
+    estado.bloqueadas.add(clave);
+  }
+  estado.ruta = null; // la ruta anterior ya no es válida
+  dibujarListaConexiones();
+  dibujarPlano();
+}
+
+function elegirOrigen(id) {
+  const nodo = buscarNodo(id);
+  if (nodo.tipo === "salida") return; // una salida no se elige como origen
+  estado.origen = id;
+  selectorOrigen.value = id;
+  estado.ruta = null;
+  dibujarPlano();
+}
+
+// ----------------------------------------------------------
+// Cálculo de la ruta (llamada a POST /api/ruta)
+// ----------------------------------------------------------
+async function calcularRuta() {
+  botonCalcular.disabled = true;
+  botonCalcular.textContent = "Calculando...";
+
+  const bloqueadas = [...estado.bloqueadas].map(clave => clave.split("|"));
+  try {
+    const respuesta = await fetch("/api/ruta", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        edificio: estado.edificio,
+        origen: estado.origen,
+        bloqueadas: bloqueadas,
+        criterio: selectorCriterio.value,
+      }),
+    });
+    const datos = await respuesta.json();
+    if (!respuesta.ok) {
+      mostrarMensaje(datos.error || "Ocurrió un error en el servidor.", true);
+    } else {
+      mostrarResultado(datos);
+    }
+  } catch (e) {
+    mostrarMensaje("No se pudo conectar con el servidor.", true);
+  }
+
+  botonCalcular.disabled = false;
+  botonCalcular.textContent = "Calcular ruta";
+}
+
+function mostrarMensaje(texto, esAlerta) {
+  const mensaje = document.getElementById("mensaje-resultado");
+  mensaje.textContent = texto;
+  mensaje.className = "mensaje" + (esAlerta ? " alerta" : "");
+}
+
+function limpiarResultado() {
+  mostrarMensaje("Elija un ambiente de origen y presione «Calcular ruta».", false);
+  document.getElementById("ruta-pasos").innerHTML = "";
+  document.getElementById("ind-distancia").textContent = "–";
+  document.getElementById("ind-tiempo").textContent = "–";
+  document.getElementById("ind-salida").textContent = "–";
+  document.getElementById("cuerpo-tabla").innerHTML = "";
+}
+
+function mostrarResultado(datos) {
+  limpiarResultado();
+  llenarTabla(datos.tabla);
+
+  if (!datos.encontrada) {
+    estado.ruta = null;
+    dibujarPlano();
+    mostrarMensaje("⚠ " + datos.mensaje, true);
+    return;
+  }
+
+  estado.ruta = datos.ruta;
+  dibujarPlano();
+
+  const nombreCriterio = datos.criterio === "distancia"
+    ? "Criterio: menor distancia (Dijkstra multifuente)"
+    : "Criterio alternativo: menos tramos (BFS)";
+  mostrarMensaje(nombreCriterio + " · " + datos.numero_tramos + " tramos", false);
+
+  // Ruta paso a paso con flechas
+  const contenedor = document.getElementById("ruta-pasos");
+  datos.ruta_nombres.forEach((nombre, i) => {
+    if (i > 0) {
+      const flecha = document.createElement("span");
+      flecha.className = "flecha";
+      flecha.textContent = "→";
+      contenedor.appendChild(flecha);
+    }
+    const paso = document.createElement("span");
+    paso.className = "paso" + (i === datos.ruta_nombres.length - 1 ? " final" : "");
+    paso.textContent = nombre;
+    contenedor.appendChild(paso);
+  });
+
+  document.getElementById("ind-distancia").textContent = datos.distancia_total;
+  document.getElementById("ind-tiempo").textContent = datos.tiempo_estimado;
+  document.getElementById("ind-salida").textContent = datos.salida_nombre;
+}
+
+function llenarTabla(tabla) {
+  const cuerpo = document.getElementById("cuerpo-tabla");
+  cuerpo.innerHTML = "";
+  for (const fila of tabla) {
+    const tr = document.createElement("tr");
+    const celdaNombre = document.createElement("td");
+    celdaNombre.textContent = fila.nombre;
+    const celdaSalida = document.createElement("td");
+    const celdaDistancia = document.createElement("td");
+    if (fila.salida === null) {
+      celdaSalida.textContent = "Sin salida disponible";
+      celdaSalida.className = "sin-salida";
+      celdaDistancia.textContent = "–";
+    } else {
+      celdaSalida.textContent = fila.salida;
+      celdaDistancia.textContent = fila.distancia;
+    }
+    tr.append(celdaNombre, celdaSalida, celdaDistancia);
+    cuerpo.appendChild(tr);
+  }
+}
+
+// ----------------------------------------------------------
+// Eventos e inicio
+// ----------------------------------------------------------
+selectorEdificio.addEventListener("change", () => cargarEdificio(selectorEdificio.value));
+selectorOrigen.addEventListener("change", () => elegirOrigen(selectorOrigen.value));
+selectorCriterio.addEventListener("change", () => { estado.ruta = null; dibujarPlano(); });
+botonCalcular.addEventListener("click", calcularRuta);
+
+cargarEdificios();
