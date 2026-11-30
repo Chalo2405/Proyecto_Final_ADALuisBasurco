@@ -164,4 +164,7 @@ def api_ruta():
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    # Puerto 5000 por defecto. En macOS el 5000 suele estar ocupado por
+    # "Receptor AirPlay"; en ese caso:  PUERTO=5050 python app.py
+    puerto = int(os.environ.get("PUERTO", 5000))
+    app.run(host="127.0.0.1", port=puerto, debug=True)
