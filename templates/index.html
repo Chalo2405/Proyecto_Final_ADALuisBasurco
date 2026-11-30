@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Evacúa Ya</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+</head>
+<body>
+
+  <header class="encabezado">
+    <h1>Evacúa Ya</h1>
+    <p>Cálculo de rutas de evacuación en edificios · Dijkstra multifuente</p>
+  </header>
+
+  <main class="contenedor">
+
+    <!-- Panel izquierdo: controles -->
+    <section class="tarjeta panel-control">
+      <h2>Configuración</h2>
+
+      <label for="selector-edificio">Edificio</label>
+      <select id="selector-edificio"></select>
+
+      <label for="selector-origen">Ambiente de origen</label>
+      <select id="selector-origen"></select>
+
+      <label for="selector-criterio">Criterio</label>
+      <select id="selector-criterio">
+        <option value="distancia">Menor distancia – Dijkstra</option>
+        <option value="tramos">Menos tramos – BFS</option>
+      </select>
+
+      <div class="titulo-conexiones">
+        <span>Conexiones bloqueadas</span>
+        <small id="contador-bloqueadas">0 marcadas</small>
+      </div>
+      <div id="lista-conexiones" class="lista-conexiones"></div>
+
+      <button id="boton-calcular" class="boton-principal">Calcular ruta</button>
+    </section>
+
+    <!-- Panel derecho: plano y resultados -->
+    <section class="columna-derecha">
+
+      <div class="tarjeta">
+        <div class="cabecera-plano">
+          <h2 id="titulo-plano">Plano</h2>
+          <small>Clic en un nodo: elegir origen · Clic en una conexión: bloquear</small>
+        </div>
+        <svg id="plano" class="plano" viewBox="0 0 900 600"></svg>
+
+        <div class="leyenda">
+          <span><i class="punto aula"></i>Aula</span>
+          <span><i class="punto pasillo"></i>Pasillo / Hall</span>
+          <span><i class="punto escalera"></i>Escalera</span>
+          <span><i class="punto salida"></i>Salida</span>
+          <span><i class="linea-ruta"></i>Ruta calculada</span>
+          <span><i class="linea-bloqueada"></i>Bloqueada</span>
+        </div>
+      </div>
+
+      <div class="tarjeta" id="tarjeta-resultado">
+        <h2>Resultado</h2>
+        <p id="mensaje-resultado" class="mensaje">
+          Elija un ambiente de origen y presione «Calcular ruta».
+        </p>
+        <div id="ruta-pasos" class="ruta-pasos"></div>
+
+        <div class="indicadores">
+          <div class="indicador">
+            <span class="valor" id="ind-distancia">–</span>
+            <span class="etiqueta">Distancia total (m)</span>
+          </div>
+          <div class="indicador">
+            <span class="valor" id="ind-tiempo">–</span>
+            <span class="etiqueta">Tiempo estimado (s)</span>
+          </div>
+          <div class="indicador">
+            <span class="valor valor-texto" id="ind-salida">–</span>
+            <span class="etiqueta">Salida asignada</span>
+          </div>
+        </div>
+
+        <details class="plegable">
+          <summary>Salida asignada a cada ambiente</summary>
+          <table>
+            <thead>
+              <tr><th>Ambiente</th><th>Salida más cercana</th><th>Distancia (m)</th></tr>
+            </thead>
+            <tbody id="cuerpo-tabla"></tbody>
+          </table>
+        </details>
+      </div>
+
+    </section>
+  </main>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
