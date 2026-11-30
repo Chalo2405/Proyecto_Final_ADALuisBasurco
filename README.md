@@ -96,8 +96,7 @@ evacua-ya/
 │   └── ejecutar_pruebas.py     # Pruebas legibles en consola
 ├── templates/index.html
 ├── static/styles.css
-├── static/app.js
-└── INFORME_AVANCE.md
+└── static/app.js
 ```
 
 ## Formato de los datos
