@@ -125,8 +125,8 @@ function dibujarPlano() {
   // Ajustar el viewBox al tamaño del edificio (con margen)
   const xs = estado.nodos.map(n => n.x);
   const ys = estado.nodos.map(n => n.y);
-  const minX = Math.min(...xs) - 60, minY = Math.min(...ys) - 40;
-  const ancho = Math.max(...xs) - minX + 70, alto = Math.max(...ys) - minY + 50;
+  const minX = Math.min(...xs) - 90, minY = Math.min(...ys) - 50;
+  const ancho = Math.max(...xs) - minX + 150, alto = Math.max(...ys) - minY + 50;
   plano.setAttribute("viewBox", minX + " " + minY + " " + ancho + " " + alto);
 
   dibujarPisos(minX, ancho);
@@ -146,8 +146,13 @@ function dibujarPlano() {
     titulo.textContent = a.nombre + " – " + b.nombre + " (" + arista.distancia + " m)";
     zona.appendChild(titulo);
 
+    // Texto de la distancia: a la derecha si la arista es vertical, encima si no
+    const esVertical = a.x === b.x;
     const texto = crearSVG("text", {
-      x: (a.x + b.x) / 2 + 6, y: (a.y + b.y) / 2 - 6, class: "texto-distancia",
+      x: (a.x + b.x) / 2 + (esVertical ? 8 : 0),
+      y: (a.y + b.y) / 2 + (esVertical ? 4 : -7),
+      "text-anchor": esVertical ? "start" : "middle",
+      class: "texto-distancia",
     });
     texto.textContent = arista.distancia + " m";
     plano.append(linea, zona, texto);
@@ -174,8 +179,9 @@ function dibujarPlano() {
       x: nodo.x, y: nodo.y + 4, "text-anchor": "middle", class: "letra",
     });
     letra.textContent = LETRA_TIPO[nodo.tipo] || "?";
+    const posicion = posicionEtiqueta(nodo);
     const etiqueta = crearSVG("text", {
-      x: nodo.x, y: nodo.y + 31, "text-anchor": "middle", class: "etiqueta",
+      x: posicion.x, y: posicion.y, "text-anchor": posicion.ancla, class: "etiqueta",
       stroke: "#fff", "stroke-width": 3, "paint-order": "stroke",
     });
     etiqueta.textContent = nodo.nombre;
@@ -183,6 +189,25 @@ function dibujarPlano() {
     grupo.addEventListener("click", () => elegirOrigen(nodo.id));
     plano.appendChild(grupo);
   }
+}
+
+// Elige dónde poner el nombre del nodo para que no tape una arista vertical:
+// arriba si no tiene vecino justo encima, abajo si no lo tiene debajo,
+// y si tiene ambos, abajo a la derecha.
+function posicionEtiqueta(nodo) {
+  let vecinoArriba = false, vecinoAbajo = false;
+  for (const arista of estado.aristas) {
+    let otroId = null;
+    if (arista.origen === nodo.id) otroId = arista.destino;
+    if (arista.destino === nodo.id) otroId = arista.origen;
+    if (otroId === null) continue;
+    const otro = buscarNodo(otroId);
+    if (otro.x === nodo.x && otro.y < nodo.y) vecinoArriba = true;
+    if (otro.x === nodo.x && otro.y > nodo.y) vecinoAbajo = true;
+  }
+  if (!vecinoArriba) return { x: nodo.x, y: nodo.y - 23, ancla: "middle" };
+  if (!vecinoAbajo) return { x: nodo.x, y: nodo.y + 31, ancla: "middle" };
+  return { x: nodo.x + 20, y: nodo.y + 24, ancla: "start" };
 }
 
 // Títulos "Piso 1", "Piso 2" y una línea punteada que los separa
