@@ -311,7 +311,7 @@ function dibujarPinOrigen() {
   if (!nodo) return;
   plano.appendChild(crearSVG("circle", { cx: nodo.x, cy: nodo.y, r: 21, class: "pin-anillo" }));
   const texto = crearSVG("text", {
-    x: nodo.x - 24, y: nodo.y - 18, "text-anchor": "end", class: "pin-texto",
+    x: nodo.x - 27, y: nodo.y + 5, "text-anchor": "end", class: "pin-texto",
     stroke: "#fff", "stroke-width": 4, "paint-order": "stroke",
   });
   texto.textContent = "Usted está aquí";

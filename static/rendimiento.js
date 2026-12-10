@@ -174,8 +174,8 @@ function llenarTablaTiempos(filas) {
   cuerpo.innerHTML = "";
   for (const f of filas) {
     const tr = document.createElement("tr");
-    celda(tr, f.V.toLocaleString("es"));
-    celda(tr, f.E.toLocaleString("es"));
+    celda(tr, f.V);
+    celda(tr, f.E);
     celda(tr, f.multifuente_ms, "destacado");
     celda(tr, f.por_ambiente_ms === null ? "no medido" : f.por_ambiente_ms);
     celda(tr, f.aceleracion === null ? "–" : f.aceleracion + " veces");
@@ -191,7 +191,7 @@ function llenarTablaConstantes(filas) {
   cuerpo.innerHTML = "";
   for (const f of filas) {
     const tr = document.createElement("tr");
-    celda(tr, f.V.toLocaleString("es"));
+    celda(tr, f.V);
     celda(tr, f.c_multifuente_ns);
     celda(tr, f.c_por_ambiente_ns === null ? "–" : f.c_por_ambiente_ns);
     celda(tr, f.c_bfs_ns);
@@ -218,16 +218,17 @@ function escribirConclusion(filas, conPorAmbiente) {
   const parrafos = [];
   const primero = filas[0], ultimo = filas[filas.length - 1];
   const kMulti = exponente(primero.V, primero.multifuente_ms, ultimo.V, ultimo.multifuente_ms);
-  parrafos.push("Al pasar de " + primero.V + " a " + ultimo.V.toLocaleString("es") + " nodos, el tiempo de Dijkstra "
+  parrafos.push("Al pasar de " + primero.V + " a " + ultimo.V + " nodos, el tiempo de Dijkstra "
     + "multifuente crece como V elevado a " + kMulti.toFixed(2) + ", es decir, casi proporcional al tamaño, como "
-    + "predice O((V+E) log V) en un edificio donde E es parecido a V.");
+    + "predice O((V+E) log V) en un edificio donde E es parecido a V. Su constante baja un poco al crecer V "
+    + "porque el heap casi nunca guarda los V nodos a la vez: log V es una cota superior del costo real.");
 
   if (conPorAmbiente.length >= 2) {
     const a = conPorAmbiente[0], b = conPorAmbiente[conPorAmbiente.length - 1];
     const kPor = exponente(a.V, a.por_ambiente_ms, b.V, b.por_ambiente_ms);
     parrafos.push("Ejecutar Dijkstra por cada ambiente crece como V elevado a " + kPor.toFixed(2)
       + ": casi cuadrático, porque repite V veces un recorrido de costo (V+E) log V. Con "
-      + b.V.toLocaleString("es") + " nodos la versión multifuente es " + b.aceleracion
+      + b.V + " nodos la versión multifuente es " + b.aceleracion
       + " veces más rápida y, en todas las mediciones, ambas dan exactamente las mismas distancias.");
   }
 

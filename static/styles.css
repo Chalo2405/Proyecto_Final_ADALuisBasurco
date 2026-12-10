@@ -367,7 +367,7 @@ td.sin-salida { color: var(--rojo); font-weight: 600; }
   padding: 16px 18px;
 }
 .grafico-bloque h3 { font-size: 19px; margin-bottom: 4px; }
-.grafico { width: 100%; height: auto; display: block; margin-top: 10px; }
+.grafico { width: 100%; max-width: 860px; height: auto; display: block; margin-top: 10px; }
 .grafico .eje { stroke: var(--tinta-suave); stroke-width: 1; }
 .grafico .rejilla { stroke: var(--fondo); stroke-width: 1; }
 .grafico .marca { font: 12px var(--fuente-senal); fill: var(--tinta-suave); }
