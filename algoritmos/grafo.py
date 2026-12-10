@@ -12,7 +12,10 @@ Cada vértice es un ambiente (aula, pasillo, escalera, hall o salida) y cada
 arista es una conexión física con su distancia en metros (peso).
 """
 
+import csv
 import json
+
+TIPOS_VALIDOS = ("aula", "pasillo", "escalera", "hall", "salida")
 
 
 class Grafo:
@@ -96,6 +99,86 @@ class Grafo:
             self.agregar_arista(arista["origen"], arista["destino"], arista["distancia"])
 
         return self
+
+    def cargar_desde_csv(self, ruta_nodos, ruta_aristas, nombre="", velocidad_caminata=1.2):
+        """
+        Carga el edificio desde DOS archivos CSV con encabezado:
+
+            nodos.csv   ->  id,nombre,tipo,piso,x,y
+            aristas.csv ->  origen,destino,distancia
+
+        Valida los datos y, si algo está mal, lanza ValueError con un mensaje
+        que indica la fila del problema. Las distancias deben ser NO NEGATIVAS:
+        es la condición que necesita Dijkstra para que su elección voraz sea
+        correcta.
+        """
+        self.nombre = nombre
+        self.velocidad_caminata = velocidad_caminata
+
+        # --- Nodos ---
+        with open(ruta_nodos, "r", encoding="utf-8-sig", newline="") as archivo:
+            lector = csv.DictReader(archivo)
+            faltantes = {"id", "nombre", "tipo", "piso", "x", "y"} - set(lector.fieldnames or [])
+            if faltantes:
+                raise ValueError("nodos.csv: faltan las columnas " + ", ".join(sorted(faltantes)) + ".")
+            # La fila 1 es el encabezado, así que los datos empiezan en la fila 2
+            for numero_fila, fila in enumerate(lector, start=2):
+                id_nodo = fila["id"].strip()
+                tipo = fila["tipo"].strip().lower()
+                if id_nodo == "":
+                    raise ValueError("nodos.csv, fila " + str(numero_fila) + ": el id está vacío.")
+                if id_nodo in self.lista_adyacencia:
+                    raise ValueError("nodos.csv, fila " + str(numero_fila) + ": el id '" + id_nodo + "' está repetido.")
+                if tipo not in TIPOS_VALIDOS:
+                    raise ValueError("nodos.csv, fila " + str(numero_fila) + ": el tipo '" + tipo
+                                     + "' no es válido (use: " + ", ".join(TIPOS_VALIDOS) + ").")
+                try:
+                    piso = int(fila["piso"])
+                    x = float(fila["x"])
+                    y = float(fila["y"])
+                except ValueError:
+                    raise ValueError("nodos.csv, fila " + str(numero_fila) + ": piso, x e y deben ser números.")
+                self.agregar_nodo(id_nodo, {
+                    "id": id_nodo, "nombre": fila["nombre"].strip() or id_nodo,
+                    "tipo": tipo, "piso": piso, "x": x, "y": y,
+                })
+
+        # --- Aristas ---
+        with open(ruta_aristas, "r", encoding="utf-8-sig", newline="") as archivo:
+            lector = csv.DictReader(archivo)
+            faltantes = {"origen", "destino", "distancia"} - set(lector.fieldnames or [])
+            if faltantes:
+                raise ValueError("aristas.csv: faltan las columnas " + ", ".join(sorted(faltantes)) + ".")
+            for numero_fila, fila in enumerate(lector, start=2):
+                origen = fila["origen"].strip()
+                destino = fila["destino"].strip()
+                for extremo in (origen, destino):
+                    if extremo not in self.lista_adyacencia:
+                        raise ValueError("aristas.csv, fila " + str(numero_fila) + ": el nodo '"
+                                         + extremo + "' no existe en nodos.csv.")
+                try:
+                    distancia = float(fila["distancia"])
+                except ValueError:
+                    raise ValueError("aristas.csv, fila " + str(numero_fila) + ": la distancia debe ser un número.")
+                if distancia < 0:
+                    raise ValueError("aristas.csv, fila " + str(numero_fila)
+                                     + ": la distancia no puede ser negativa (Dijkstra exige pesos >= 0).")
+                # 12.0 -> 12 para que se muestre limpio en la interfaz
+                if distancia == int(distancia):
+                    distancia = int(distancia)
+                self.agregar_arista(origen, destino, distancia)
+
+        if len(self.salidas()) == 0:
+            raise ValueError("nodos.csv: el edificio debe tener al menos un nodo de tipo 'salida'.")
+
+        return self
+
+    def numero_aristas(self):
+        """Cantidad de aristas (cada conexión no dirigida se cuenta una vez)."""
+        total = 0
+        for nodo in self.lista_adyacencia:
+            total += len(self.lista_adyacencia[nodo])
+        return total // 2
 
     def copia_sin_aristas(self, bloqueadas):
         """
