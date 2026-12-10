@@ -394,6 +394,7 @@ td.sin-salida { color: var(--rojo); font-weight: 600; }
   .cifras { grid-template-columns: 1fr 1fr; }
   .cifra-salida { grid-column: 1 / -1; }
   .cifras dd { font-size: 34px; }
+  .cifra-salida dd { font-size: 20px; padding-top: 4px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
