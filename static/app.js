@@ -336,3 +336,265 @@ function posicionEtiqueta(nodo) {
   if (!vecinoAbajo) return { x: nodo.x, y: nodo.y + 32, ancla: "middle" };
   return { x: nodo.x + 19, y: nodo.y + 25, ancla: "start" };
 }
+
+// ----------------------------------------------------------
+// Interacción con el plano y el panel
+// ----------------------------------------------------------
+async function alternarBloqueo(clave) {
+  if (estado.bloqueadas.has(clave)) {
+    estado.bloqueadas.delete(clave);
+  } else {
+    estado.bloqueadas.add(clave);
+  }
+  dibujarListaConexiones();
+  // Si ya había una ruta, se RECALCULA con el nuevo bloqueo (objetivo del proyecto)
+  if (estado.calculado) {
+    await calcularRuta();
+  } else {
+    await validarConDFS();
+  }
+}
+
+async function desbloquearTodas() {
+  estado.bloqueadas.clear();
+  dibujarListaConexiones();
+  if (estado.calculado) await calcularRuta(); else await validarConDFS();
+}
+
+function elegirOrigen(id) {
+  const nodo = buscarNodo(id);
+  if (!nodo || nodo.tipo === "salida") return; // una salida no se elige como origen
+  estado.origen = id;
+  selectorOrigen.value = id;
+  if (estado.calculado) {
+    calcularRuta();
+  } else {
+    dibujarPlano();
+  }
+}
+
+// Validación con DFS: ¿qué ambientes quedan sin salida con los bloqueos actuales?
+async function validarConDFS() {
+  try {
+    const datos = await pedirJSON("/api/validacion", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ edificio: estado.edificio, bloqueadas: bloqueadasComoPares() }),
+    });
+    estado.sinSalida = new Set(datos.sin_salida.map(n => n.id));
+    mostrarEstadoDFS(datos.sin_salida);
+  } catch (e) {
+    mostrarEstadoDFS(null);
+  }
+  dibujarPlano();
+}
+
+function mostrarEstadoDFS(sinSalida) {
+  const caja = document.getElementById("estado-dfs");
+  caja.innerHTML = "";
+  if (sinSalida === null) {
+    caja.className = "estado-dfs alerta";
+    caja.textContent = "No se pudo validar el edificio con el servidor.";
+    return;
+  }
+  if (sinSalida.length === 0) {
+    caja.className = "estado-dfs";
+    caja.textContent = "Validación con DFS: todos los ambientes tienen al menos una salida alcanzable.";
+    return;
+  }
+  caja.className = "estado-dfs alerta";
+  const titulo = document.createElement("strong");
+  titulo.textContent = sinSalida.length + (sinSalida.length === 1 ? " ambiente sin salida" : " ambientes sin salida");
+  caja.append(titulo, ": " + sinSalida.map(n => n.nombre).join(", ") + ". Están marcados en rojo en el plano.");
+}
+
+function bloqueadasComoPares() {
+  return [...estado.bloqueadas].map(clave => clave.split("|"));
+}
+
+// ----------------------------------------------------------
+// Cálculo de la ruta (POST /api/ruta)
+// ----------------------------------------------------------
+async function calcularRuta() {
+  botonCalcular.disabled = true;
+  botonCalcular.textContent = "Calculando…";
+  try {
+    const datos = await pedirJSON("/api/ruta", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        edificio: estado.edificio,
+        origen: estado.origen,
+        bloqueadas: bloqueadasComoPares(),
+        criterio: criterioElegido(),
+      }),
+    });
+    estado.calculado = true;
+    mostrarResultado(datos);
+  } catch (error) {
+    mostrarMensaje(error.message, true);
+  }
+  botonCalcular.disabled = false;
+  botonCalcular.textContent = "Calcular ruta";
+}
+
+function mostrarMensaje(texto, esAlerta) {
+  const mensaje = document.getElementById("mensaje-resultado");
+  mensaje.textContent = texto;
+  mensaje.className = "mensaje" + (esAlerta ? " alerta" : "");
+}
+
+function limpiarResultado() {
+  mostrarMensaje("Elija dónde está la persona y presione «Calcular ruta».", false);
+  document.getElementById("bloque-ruta").hidden = true;
+  document.getElementById("cuerpo-tabla").innerHTML = "";
+}
+
+function mostrarResultado(datos) {
+  llenarTabla(datos.tabla);
+  estado.sinSalida = new Set(datos.sin_salida.map(n => n.id));
+  mostrarEstadoDFS(datos.sin_salida);
+
+  if (!datos.encontrada) {
+    estado.ruta = null;
+    document.getElementById("bloque-ruta").hidden = true;
+    mostrarMensaje(datos.mensaje, true);
+    dibujarPlano();
+    return;
+  }
+
+  estado.ruta = datos.ruta;
+  dibujarPlano();
+
+  const mensaje = document.getElementById("mensaje-resultado");
+  mensaje.className = "mensaje criterio-usado";
+  mensaje.textContent = datos.criterio === "distancia"
+    ? "Ruta más corta en metros, calculada con Dijkstra multifuente."
+    : "Ruta con menos tramos, calculada con BFS (no considera los metros de cada tramo).";
+
+  document.getElementById("cifra-distancia").textContent = datos.distancia_total;
+  document.getElementById("cifra-tiempo").textContent = datos.tiempo_estimado;
+  document.getElementById("cifra-salida").textContent = datos.salida_nombre;
+
+  // Itinerario paso a paso
+  const itinerario = document.getElementById("itinerario");
+  itinerario.innerHTML = "";
+  for (const nombre of datos.ruta_nombres) {
+    const paso = document.createElement("li");
+    paso.textContent = nombre;
+    itinerario.appendChild(paso);
+  }
+
+  mostrarComparacion(datos);
+  document.getElementById("bloque-ruta").hidden = false;
+}
+
+// Tabla Dijkstra vs BFS con la ruta de ambos criterios
+function mostrarComparacion(datos) {
+  const filas = {};
+  filas[datos.criterio] = datos;
+  filas[datos.criterio === "distancia" ? "tramos" : "distancia"] = datos.alternativa;
+  const nombres = { distancia: "Dijkstra (menor distancia)", tramos: "BFS (menos tramos)" };
+
+  const cuerpo = document.getElementById("cuerpo-comparacion");
+  cuerpo.innerHTML = "";
+  for (const criterio of ["distancia", "tramos"]) {
+    const r = filas[criterio];
+    const tr = document.createElement("tr");
+    if (criterio === datos.criterio) tr.className = "elegido";
+    for (const valor of [nombres[criterio], r.distancia_total + " m", r.numero_tramos, r.salida_nombre]) {
+      const td = document.createElement("td");
+      td.textContent = valor;
+      tr.appendChild(td);
+    }
+    cuerpo.appendChild(tr);
+  }
+
+  const diferencia = filas.tramos.distancia_total - filas.distancia.distancia_total;
+  document.getElementById("nota-comparacion").textContent = diferencia === 0
+    ? "Ambos criterios llevan a la misma distancia en este caso."
+    : "La ruta con menos tramos es " + diferencia + " m más larga: en una evacuación importa la distancia real, "
+      + "por eso Dijkstra es el algoritmo principal.";
+}
+
+function llenarTabla(tabla) {
+  const cuerpo = document.getElementById("cuerpo-tabla");
+  cuerpo.innerHTML = "";
+  for (const fila of tabla) {
+    const tr = document.createElement("tr");
+    const celdaNombre = document.createElement("td");
+    celdaNombre.textContent = fila.nombre;
+    const celdaSalida = document.createElement("td");
+    const celdaDistancia = document.createElement("td");
+    celdaDistancia.className = "numero";
+    if (fila.salida === null) {
+      celdaSalida.textContent = "Sin salida disponible";
+      celdaSalida.className = "sin-salida";
+      celdaDistancia.textContent = "–";
+    } else {
+      celdaSalida.textContent = fila.salida;
+      celdaDistancia.textContent = fila.distancia;
+    }
+    tr.append(celdaNombre, celdaSalida, celdaDistancia);
+    cuerpo.appendChild(tr);
+  }
+}
+
+// ----------------------------------------------------------
+// Carga de un plano desde CSV (POST /api/cargar_csv)
+// ----------------------------------------------------------
+async function cargarCSV(evento) {
+  evento.preventDefault();
+  const formulario = evento.target;
+  const mensaje = document.getElementById("mensaje-csv");
+  const boton = formulario.querySelector("button");
+  boton.disabled = true;
+  mensaje.className = "mensaje-csv";
+  mensaje.textContent = "Validando los archivos…";
+  try {
+    const datos = await pedirJSON("/api/cargar_csv", { method: "POST", body: new FormData(formulario) });
+    mensaje.className = "mensaje-csv ok";
+    mensaje.textContent = "Plano cargado: " + datos.nodos + " ambientes y " + datos.aristas + " conexiones.";
+    formulario.reset();
+    await cargarEdificios(datos.id);
+  } catch (error) {
+    mensaje.className = "mensaje-csv error";
+    mensaje.textContent = error.message;
+  }
+  boton.disabled = false;
+}
+
+// ----------------------------------------------------------
+// Pestañas (Rutas / Rendimiento)
+// ----------------------------------------------------------
+function cambiarVista(idVista) {
+  for (const pestana of document.querySelectorAll(".pestana")) {
+    const activa = pestana.dataset.vista === idVista;
+    pestana.classList.toggle("activa", activa);
+    pestana.setAttribute("aria-selected", activa);
+  }
+  for (const vista of document.querySelectorAll(".vista")) {
+    vista.hidden = vista.id !== idVista;
+  }
+  if (idVista === "vista-rendimiento" && window.cargarRendimiento) {
+    window.cargarRendimiento();
+  }
+}
+
+// ----------------------------------------------------------
+// Eventos e inicio
+// ----------------------------------------------------------
+selectorEdificio.addEventListener("change", () => cargarEdificio(selectorEdificio.value));
+selectorOrigen.addEventListener("change", () => elegirOrigen(selectorOrigen.value));
+for (const radio of document.querySelectorAll('input[name="criterio"]')) {
+  radio.addEventListener("change", () => { if (estado.calculado) calcularRuta(); });
+}
+botonCalcular.addEventListener("click", calcularRuta);
+filtroConexiones.addEventListener("input", dibujarListaConexiones);
+document.getElementById("boton-desbloquear").addEventListener("click", desbloquearTodas);
+document.getElementById("formulario-csv").addEventListener("submit", cargarCSV);
+for (const pestana of document.querySelectorAll(".pestana")) {
+  pestana.addEventListener("click", () => cambiarVista(pestana.dataset.vista));
+}
+
+cargarEdificios();
