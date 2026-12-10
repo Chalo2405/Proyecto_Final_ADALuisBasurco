@@ -318,11 +318,18 @@ function dibujarPinOrigen() {
   plano.appendChild(texto);
 }
 
-// Pone el nombre del nodo donde no tape una arista vertical:
-// arriba si no tiene vecino justo encima, abajo si no lo tiene debajo,
-// y si tiene ambos, abajo a la derecha.
+function hayVecinoIzquierda(nodo) {
+  return estado.aristas.some(a => {
+    const otroId = a.origen === nodo.id ? a.destino : (a.destino === nodo.id ? a.origen : null);
+    return otroId !== null && buscarNodo(otroId).y === nodo.y && buscarNodo(otroId).x < nodo.x;
+  });
+}
+
+// Pone el nombre del nodo donde no tape una arista:
+// arriba si no tiene vecino justo encima, abajo si no lo tiene debajo;
+// si tiene ambos, al costado que esté libre (derecha o izquierda).
 function posicionEtiqueta(nodo) {
-  let vecinoArriba = false, vecinoAbajo = false;
+  let vecinoArriba = false, vecinoAbajo = false, vecinoDerecha = false;
   for (const arista of estado.aristas) {
     let otroId = null;
     if (arista.origen === nodo.id) otroId = arista.destino;
@@ -331,9 +338,11 @@ function posicionEtiqueta(nodo) {
     const otro = buscarNodo(otroId);
     if (otro.x === nodo.x && otro.y < nodo.y) vecinoArriba = true;
     if (otro.x === nodo.x && otro.y > nodo.y) vecinoAbajo = true;
+    if (otro.y === nodo.y && otro.x > nodo.x) vecinoDerecha = true;
   }
   if (!vecinoArriba) return { x: nodo.x, y: nodo.y - 22, ancla: "middle" };
   if (!vecinoAbajo) return { x: nodo.x, y: nodo.y + 32, ancla: "middle" };
+  if (vecinoDerecha && !hayVecinoIzquierda(nodo)) return { x: nodo.x - 19, y: nodo.y + 25, ancla: "end" };
   return { x: nodo.x + 19, y: nodo.y + 25, ancla: "start" };
 }
 
