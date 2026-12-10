@@ -1,36 +1,49 @@
 // ==========================================================
-// Evacúa Ya - lógica del frontend (JavaScript puro)
+// Evacúa Ya - vista de rutas (JavaScript puro)
+//
+// La página NO calcula rutas: le envía los datos al servidor
+// Flask (endpoints /api/...) y dibuja lo que este responde.
 // ==========================================================
 
 // Estado de la aplicación
 const estado = {
-  edificio: null,      // nombre del archivo (sin .json)
-  nodos: [],           // lista de nodos del edificio
-  aristas: [],         // lista de aristas {origen, destino, distancia}
-  bloqueadas: new Set(), // claves "a|b" de las aristas bloqueadas
-  origen: null,        // id del ambiente de origen
-  ruta: null,          // ruta calculada (lista de ids)
+  edificio: null,          // id del edificio (nombre del archivo)
+  nodos: [],               // lista de nodos del edificio
+  mapaNodos: {},           // id -> nodo (para buscar rápido)
+  aristas: [],             // lista de aristas {origen, destino, distancia}
+  bloqueadas: new Set(),   // claves "a|b" de las aristas bloqueadas
+  origen: null,            // id del ambiente donde está la persona
+  ruta: null,              // ruta calculada (lista de ids)
+  sinSalida: new Set(),    // ambientes sin salida según el DFS
+  calculado: false,        // true después de pulsar "Calcular ruta"
 };
 
 // Referencias a elementos de la página
 const selectorEdificio = document.getElementById("selector-edificio");
 const selectorOrigen = document.getElementById("selector-origen");
-const selectorCriterio = document.getElementById("selector-criterio");
 const listaConexiones = document.getElementById("lista-conexiones");
-const contadorBloqueadas = document.getElementById("contador-bloqueadas");
+const filtroConexiones = document.getElementById("filtro-conexiones");
 const botonCalcular = document.getElementById("boton-calcular");
 const plano = document.getElementById("plano");
 
 const SVG_NS = "http://www.w3.org/2000/svg";
-const LETRA_TIPO = { aula: "A", pasillo: "P", hall: "H", escalera: "E", salida: "S" };
+const LETRA_TIPO = { aula: "A", pasillo: "P", hall: "H", escalera: "E" };
 
-// Clave única de una arista (no dirigida): el orden de a y b no importa
+// ----------------------------------------------------------
+// Utilidades
+// ----------------------------------------------------------
+
+// Clave única de una arista no dirigida: el orden de a y b no importa
 function claveArista(a, b) {
   return a < b ? a + "|" + b : b + "|" + a;
 }
 
 function buscarNodo(id) {
-  return estado.nodos.find(n => n.id === id);
+  return estado.mapaNodos[id];
+}
+
+function criterioElegido() {
+  return document.querySelector('input[name="criterio"]:checked').value;
 }
 
 // Crea un elemento SVG con sus atributos
@@ -42,53 +55,79 @@ function crearSVG(etiqueta, atributos) {
   return elemento;
 }
 
+// fetch + JSON; si el servidor responde con error, lanza su mensaje
+async function pedirJSON(url, opciones) {
+  const respuesta = await fetch(url, opciones);
+  const datos = await respuesta.json();
+  if (!respuesta.ok) {
+    throw new Error(datos.error || "El servidor respondió con un error.");
+  }
+  return datos;
+}
+
 // ----------------------------------------------------------
 // Carga de datos desde el servidor
 // ----------------------------------------------------------
-async function cargarEdificios() {
-  const respuesta = await fetch("/api/edificios");
-  const edificios = await respuesta.json();
+async function cargarEdificios(idSeleccionar) {
+  const edificios = await pedirJSON("/api/edificios");
   selectorEdificio.innerHTML = "";
-  for (const nombre of edificios) {
+  for (const edificio of edificios) {
     const opcion = document.createElement("option");
-    opcion.value = nombre;
-    opcion.textContent = nombre.replace(/_/g, " ");
+    opcion.value = edificio.id;
+    opcion.textContent = edificio.nombre + (edificio.formato === "csv" ? " (CSV)" : "");
     selectorEdificio.appendChild(opcion);
   }
-  // Se muestra primero el pabellón si existe
-  if (edificios.includes("edificio_pabellon")) {
+  const ids = edificios.map(e => e.id);
+  if (idSeleccionar && ids.includes(idSeleccionar)) {
+    selectorEdificio.value = idSeleccionar;
+  } else if (ids.includes("edificio_pabellon")) {
     selectorEdificio.value = "edificio_pabellon";
   }
   await cargarEdificio(selectorEdificio.value);
 }
 
-async function cargarEdificio(nombre) {
-  const respuesta = await fetch("/api/edificio/" + nombre);
-  const datos = await respuesta.json();
+async function cargarEdificio(id) {
+  const datos = await pedirJSON("/api/edificio/" + id);
 
-  estado.edificio = nombre;
+  estado.edificio = id;
   estado.nodos = datos.nodos;
+  estado.mapaNodos = {};
+  for (const nodo of datos.nodos) estado.mapaNodos[nodo.id] = nodo;
   estado.aristas = datos.aristas;
   estado.bloqueadas = new Set();
   estado.ruta = null;
-  estado.origen = null;
+  estado.sinSalida = new Set();
+  estado.calculado = false;
 
-  document.getElementById("titulo-plano").textContent = "Plano – " + datos.nombre;
+  document.getElementById("titulo-plano").textContent = datos.nombre;
+  const salidas = estado.nodos.filter(n => n.tipo === "salida").length;
+  document.getElementById("resumen-plano").textContent =
+    estado.nodos.length + " ambientes, " + estado.aristas.length + " conexiones, " + salidas + " salidas";
 
-  // Llenar el selector de origen (las salidas no se listan como origen)
-  selectorOrigen.innerHTML = "";
-  for (const nodo of estado.nodos) {
-    if (nodo.tipo === "salida") continue;
-    const opcion = document.createElement("option");
-    opcion.value = nodo.id;
-    opcion.textContent = nodo.nombre + " (piso " + nodo.piso + ")";
-    selectorOrigen.appendChild(opcion);
-  }
-  estado.origen = selectorOrigen.value;
-
+  llenarSelectorOrigen();
+  filtroConexiones.value = "";
   dibujarListaConexiones();
   limpiarResultado();
-  dibujarPlano();
+  await validarConDFS();
+}
+
+// Selector de origen agrupado por piso (las salidas no se listan)
+function llenarSelectorOrigen() {
+  selectorOrigen.innerHTML = "";
+  const pisos = [...new Set(estado.nodos.map(n => n.piso))].sort((a, b) => a - b);
+  for (const piso of pisos) {
+    const grupo = document.createElement("optgroup");
+    grupo.label = "Piso " + piso;
+    for (const nodo of estado.nodos) {
+      if (nodo.piso !== piso || nodo.tipo === "salida") continue;
+      const opcion = document.createElement("option");
+      opcion.value = nodo.id;
+      opcion.textContent = nodo.nombre;
+      grupo.appendChild(opcion);
+    }
+    selectorOrigen.appendChild(grupo);
+  }
+  estado.origen = selectorOrigen.value;
 }
 
 // ----------------------------------------------------------
@@ -96,24 +135,32 @@ async function cargarEdificio(nombre) {
 // ----------------------------------------------------------
 function dibujarListaConexiones() {
   listaConexiones.innerHTML = "";
+  const filtro = filtroConexiones.value.trim().toLowerCase();
+
   for (const arista of estado.aristas) {
     const clave = claveArista(arista.origen, arista.destino);
+    const texto = buscarNodo(arista.origen).nombre + " – " + buscarNodo(arista.destino).nombre;
+    if (filtro && !texto.toLowerCase().includes(filtro)) continue;
+
     const etiqueta = document.createElement("label");
+    etiqueta.className = "conexion" + (estado.bloqueadas.has(clave) ? " marcada" : "");
     const casilla = document.createElement("input");
     casilla.type = "checkbox";
     casilla.checked = estado.bloqueadas.has(clave);
     casilla.addEventListener("change", () => alternarBloqueo(clave));
-
-    const texto = document.createElement("span");
-    texto.textContent = buscarNodo(arista.origen).nombre + " – " + buscarNodo(arista.destino).nombre;
+    const nombre = document.createElement("span");
+    nombre.textContent = texto;
     const metros = document.createElement("span");
     metros.className = "metros";
     metros.textContent = arista.distancia + " m";
-
-    etiqueta.append(casilla, texto, metros);
+    etiqueta.append(casilla, nombre, metros);
     listaConexiones.appendChild(etiqueta);
   }
-  contadorBloqueadas.textContent = estado.bloqueadas.size + " marcadas";
+
+  const total = estado.bloqueadas.size;
+  document.getElementById("contador-bloqueadas").textContent = total === 0
+    ? "Ninguna. Haga clic en una línea del plano para bloquearla."
+    : total + (total === 1 ? " conexión bloqueada." : " conexiones bloqueadas.");
 }
 
 // ----------------------------------------------------------
@@ -122,76 +169,156 @@ function dibujarListaConexiones() {
 function dibujarPlano() {
   plano.innerHTML = "";
 
-  // Ajustar el viewBox al tamaño del edificio (con margen)
+  // viewBox ajustado al tamaño del edificio (con margen para las etiquetas)
   const xs = estado.nodos.map(n => n.x);
   const ys = estado.nodos.map(n => n.y);
-  const minX = Math.min(...xs) - 90, minY = Math.min(...ys) - 50;
-  const ancho = Math.max(...xs) - minX + 150, alto = Math.max(...ys) - minY + 50;
+  const minX = Math.min(...xs) - 100, minY = Math.min(...ys) - 55;
+  const ancho = Math.max(...xs) - minX + 160, alto = Math.max(...ys) - minY + 55;
   plano.setAttribute("viewBox", minX + " " + minY + " " + ancho + " " + alto);
 
   dibujarPisos(minX, ancho);
+  dibujarAristas();
+  dibujarRuta();
+  dibujarNodos();
+  dibujarPinOrigen();
+}
 
-  // 1) Aristas (debajo de todo)
+// Títulos "Piso 1", "Piso 2"... y una línea punteada entre pisos
+function dibujarPisos(minX, ancho) {
+  const pisos = [...new Set(estado.nodos.map(n => n.piso))].sort((a, b) => a - b);
+  if (pisos.length < 2) return;
+  for (let i = 0; i < pisos.length; i++) {
+    const ysPiso = estado.nodos.filter(n => n.piso === pisos[i] && n.tipo !== "escalera").map(n => n.y);
+    const titulo = crearSVG("text", { x: minX + 8, y: Math.min(...ysPiso) - 24, class: "titulo-piso" });
+    titulo.textContent = "Piso " + pisos[i];
+    plano.appendChild(titulo);
+    if (i > 0) {
+      const ysAnterior = estado.nodos.filter(n => n.piso === pisos[i - 1]).map(n => n.y);
+      const ySeparador = (Math.max(...ysAnterior) + Math.min(...ysPiso)) / 2;
+      plano.appendChild(crearSVG("line", {
+        x1: minX, y1: ySeparador, x2: minX + ancho, y2: ySeparador, class: "separador-piso",
+      }));
+    }
+  }
+}
+
+function dibujarAristas() {
   for (const arista of estado.aristas) {
     const a = buscarNodo(arista.origen), b = buscarNodo(arista.destino);
     const clave = claveArista(arista.origen, arista.destino);
-    const linea = crearSVG("line", {
-      x1: a.x, y1: a.y, x2: b.x, y2: b.y,
-      class: "arista" + (estado.bloqueadas.has(clave) ? " bloqueada" : ""),
-    });
-    // Zona invisible más gruesa para que sea fácil hacer clic en la arista
+    const bloqueada = estado.bloqueadas.has(clave);
+    const medioX = (a.x + b.x) / 2, medioY = (a.y + b.y) / 2;
+
+    // Zona invisible más gruesa: facilita hacer clic sobre la línea
     const zona = crearSVG("line", { x1: a.x, y1: a.y, x2: b.x, y2: b.y, class: "arista-zona" });
     zona.addEventListener("click", () => alternarBloqueo(clave));
-    const titulo = crearSVG("title", {});
-    titulo.textContent = a.nombre + " – " + b.nombre + " (" + arista.distancia + " m)";
-    zona.appendChild(titulo);
+    const ayuda = crearSVG("title", {});
+    ayuda.textContent = a.nombre + " – " + b.nombre + " (" + arista.distancia + " m). Clic para "
+      + (bloqueada ? "desbloquear." : "bloquear.");
+    zona.appendChild(ayuda);
 
-    // Texto de la distancia: a la derecha si la arista es vertical, encima si no
+    const linea = crearSVG("line", {
+      x1: a.x, y1: a.y, x2: b.x, y2: b.y, class: "arista" + (bloqueada ? " bloqueada" : ""),
+    });
+    plano.append(zona, linea);
+
+    if (bloqueada) {
+      // Una "X" roja en el centro de la conexión bloqueada
+      plano.appendChild(crearSVG("path", {
+        d: "M" + (medioX - 6) + " " + (medioY - 6) + "l12 12m0 -12l-12 12", class: "marca-bloqueo",
+      }));
+    }
+
+    // Distancia: a la derecha si la arista es vertical, encima si no
     const esVertical = a.x === b.x;
     const texto = crearSVG("text", {
-      x: (a.x + b.x) / 2 + (esVertical ? 8 : 0),
-      y: (a.y + b.y) / 2 + (esVertical ? 4 : -7),
+      x: medioX + (esVertical ? 10 : 0),
+      y: medioY + (esVertical ? 4 : -9),
       "text-anchor": esVertical ? "start" : "middle",
       class: "texto-distancia",
     });
     texto.textContent = arista.distancia + " m";
-    plano.append(linea, zona, texto);
+    plano.appendChild(texto);
   }
+}
 
-  // 2) Ruta calculada (encima de las aristas)
-  if (estado.ruta && estado.ruta.length > 1) {
-    const puntos = estado.ruta.map(id => buscarNodo(id).x + "," + buscarNodo(id).y).join(" ");
-    const polilinea = crearSVG("polyline", { points: puntos, class: "linea-ruta-svg" });
-    plano.appendChild(polilinea);
-    // Animación: la línea se "dibuja" desde el origen hasta la salida
-    const largo = polilinea.getTotalLength();
-    polilinea.style.strokeDasharray = largo;
-    polilinea.style.strokeDashoffset = largo;
+// Ruta como señal de evacuación: línea verde con flechas blancas hacia la salida
+function dibujarRuta() {
+  if (!estado.ruta || estado.ruta.length < 2) return;
+  const puntos = estado.ruta.map(id => buscarNodo(id).x + "," + buscarNodo(id).y).join(" ");
+  plano.appendChild(crearSVG("polyline", { points: puntos, class: "ruta-base" }));
+  plano.appendChild(crearSVG("polyline", { points: puntos, class: "ruta-flujo" }));
+
+  // Un chevrón ">" en la mitad de cada tramo, apuntando hacia la salida
+  for (let i = 0; i < estado.ruta.length - 1; i++) {
+    const a = buscarNodo(estado.ruta[i]), b = buscarNodo(estado.ruta[i + 1]);
+    const largo = Math.hypot(b.x - a.x, b.y - a.y);
+    if (largo < 45) continue; // tramo muy corto: no cabe la flecha
+    const angulo = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+    plano.appendChild(crearSVG("path", {
+      d: "M-4 -5.5L3 0L-4 5.5",
+      transform: "translate(" + (a.x + b.x) / 2 + " " + (a.y + b.y) / 2 + ") rotate(" + angulo + ")",
+      class: "ruta-chevron",
+    }));
   }
+}
 
-  // 3) Nodos (encima de todo)
+function dibujarNodos() {
+  const enRuta = new Set(estado.ruta || []);
   for (const nodo of estado.nodos) {
-    const grupo = crearSVG("g", {
-      class: "nodo " + nodo.tipo + (nodo.id === estado.origen ? " origen" : ""),
-    });
-    grupo.appendChild(crearSVG("circle", { cx: nodo.x, cy: nodo.y, r: 16 }));
-    const letra = crearSVG("text", {
-      x: nodo.x, y: nodo.y + 4, "text-anchor": "middle", class: "letra",
-    });
-    letra.textContent = LETRA_TIPO[nodo.tipo] || "?";
+    let clases = "nodo " + nodo.tipo;
+    if (estado.sinSalida.has(nodo.id)) clases += " aislado";
+    if (enRuta.has(nodo.id)) clases += " en-ruta";
+    const grupo = crearSVG("g", { class: clases });
+
+    if (nodo.tipo === "salida") {
+      // Salida: placa verde cuadrada con una puerta y una flecha
+      grupo.appendChild(crearSVG("rect", {
+        x: nodo.x - 14, y: nodo.y - 14, width: 28, height: 28, rx: 3, class: "forma",
+      }));
+      grupo.appendChild(crearSVG("path", {
+        d: "M" + (nodo.x - 9) + " " + nodo.y + "h8m-3.5 -3.5l3.5 3.5l-3.5 3.5"
+          + "M" + (nodo.x + 2) + " " + (nodo.y - 7) + "h6v14h-6z",
+        fill: "none", stroke: "#fff", "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round",
+      }));
+    } else {
+      grupo.appendChild(crearSVG("circle", { cx: nodo.x, cy: nodo.y, r: 14, class: "forma" }));
+      const letra = crearSVG("text", { x: nodo.x, y: nodo.y + 4, "text-anchor": "middle", class: "letra" });
+      letra.textContent = LETRA_TIPO[nodo.tipo] || "?";
+      grupo.appendChild(letra);
+    }
+
     const posicion = posicionEtiqueta(nodo);
     const etiqueta = crearSVG("text", {
       x: posicion.x, y: posicion.y, "text-anchor": posicion.ancla, class: "etiqueta",
-      stroke: "#fff", "stroke-width": 3, "paint-order": "stroke",
+      stroke: "#fff", "stroke-width": 4, "paint-order": "stroke",
     });
     etiqueta.textContent = nodo.nombre;
-    grupo.append(letra, etiqueta);
+    grupo.appendChild(etiqueta);
+
+    const ayuda = crearSVG("title", {});
+    ayuda.textContent = nodo.nombre + (nodo.tipo === "salida" ? "" : ". Clic para elegirlo como origen.");
+    grupo.appendChild(ayuda);
+
     grupo.addEventListener("click", () => elegirOrigen(nodo.id));
     plano.appendChild(grupo);
   }
 }
 
-// Elige dónde poner el nombre del nodo para que no tape una arista vertical:
+// "Usted está aquí": anillo rojo alrededor del ambiente de origen
+function dibujarPinOrigen() {
+  const nodo = buscarNodo(estado.origen);
+  if (!nodo) return;
+  plano.appendChild(crearSVG("circle", { cx: nodo.x, cy: nodo.y, r: 21, class: "pin-anillo" }));
+  const texto = crearSVG("text", {
+    x: nodo.x - 24, y: nodo.y - 18, "text-anchor": "end", class: "pin-texto",
+    stroke: "#fff", "stroke-width": 4, "paint-order": "stroke",
+  });
+  texto.textContent = "Usted está aquí";
+  plano.appendChild(texto);
+}
+
+// Pone el nombre del nodo donde no tape una arista vertical:
 // arriba si no tiene vecino justo encima, abajo si no lo tiene debajo,
 // y si tiene ambos, abajo a la derecha.
 function posicionEtiqueta(nodo) {
@@ -205,168 +332,7 @@ function posicionEtiqueta(nodo) {
     if (otro.x === nodo.x && otro.y < nodo.y) vecinoArriba = true;
     if (otro.x === nodo.x && otro.y > nodo.y) vecinoAbajo = true;
   }
-  if (!vecinoArriba) return { x: nodo.x, y: nodo.y - 23, ancla: "middle" };
-  if (!vecinoAbajo) return { x: nodo.x, y: nodo.y + 31, ancla: "middle" };
-  return { x: nodo.x + 20, y: nodo.y + 24, ancla: "start" };
+  if (!vecinoArriba) return { x: nodo.x, y: nodo.y - 22, ancla: "middle" };
+  if (!vecinoAbajo) return { x: nodo.x, y: nodo.y + 32, ancla: "middle" };
+  return { x: nodo.x + 19, y: nodo.y + 25, ancla: "start" };
 }
-
-// Títulos "Piso 1", "Piso 2" y una línea punteada que los separa
-function dibujarPisos(minX, ancho) {
-  const pisos = [...new Set(estado.nodos.map(n => n.piso))].sort();
-  if (pisos.length < 2) return;
-  for (let i = 0; i < pisos.length; i++) {
-    const ysPiso = estado.nodos.filter(n => n.piso === pisos[i] && n.tipo !== "escalera").map(n => n.y);
-    const titulo = crearSVG("text", { x: minX + 10, y: Math.min(...ysPiso) - 18, class: "titulo-piso" });
-    titulo.textContent = "PISO " + pisos[i];
-    plano.appendChild(titulo);
-    if (i > 0) {
-      const ysAnterior = estado.nodos.filter(n => n.piso === pisos[i - 1]).map(n => n.y);
-      const ySeparador = (Math.max(...ysAnterior) + Math.min(...ysPiso)) / 2;
-      plano.appendChild(crearSVG("line", {
-        x1: minX, y1: ySeparador, x2: minX + ancho, y2: ySeparador, class: "separador-piso",
-      }));
-    }
-  }
-}
-
-// ----------------------------------------------------------
-// Interacción
-// ----------------------------------------------------------
-function alternarBloqueo(clave) {
-  if (estado.bloqueadas.has(clave)) {
-    estado.bloqueadas.delete(clave);
-  } else {
-    estado.bloqueadas.add(clave);
-  }
-  estado.ruta = null; // la ruta anterior ya no es válida
-  dibujarListaConexiones();
-  dibujarPlano();
-}
-
-function elegirOrigen(id) {
-  const nodo = buscarNodo(id);
-  if (nodo.tipo === "salida") return; // una salida no se elige como origen
-  estado.origen = id;
-  selectorOrigen.value = id;
-  estado.ruta = null;
-  dibujarPlano();
-}
-
-// ----------------------------------------------------------
-// Cálculo de la ruta (llamada a POST /api/ruta)
-// ----------------------------------------------------------
-async function calcularRuta() {
-  botonCalcular.disabled = true;
-  botonCalcular.textContent = "Calculando...";
-
-  const bloqueadas = [...estado.bloqueadas].map(clave => clave.split("|"));
-  try {
-    const respuesta = await fetch("/api/ruta", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        edificio: estado.edificio,
-        origen: estado.origen,
-        bloqueadas: bloqueadas,
-        criterio: selectorCriterio.value,
-      }),
-    });
-    const datos = await respuesta.json();
-    if (!respuesta.ok) {
-      mostrarMensaje(datos.error || "Ocurrió un error en el servidor.", true);
-    } else {
-      mostrarResultado(datos);
-    }
-  } catch (e) {
-    mostrarMensaje("No se pudo conectar con el servidor.", true);
-  }
-
-  botonCalcular.disabled = false;
-  botonCalcular.textContent = "Calcular ruta";
-}
-
-function mostrarMensaje(texto, esAlerta) {
-  const mensaje = document.getElementById("mensaje-resultado");
-  mensaje.textContent = texto;
-  mensaje.className = "mensaje" + (esAlerta ? " alerta" : "");
-}
-
-function limpiarResultado() {
-  mostrarMensaje("Elija un ambiente de origen y presione «Calcular ruta».", false);
-  document.getElementById("ruta-pasos").innerHTML = "";
-  document.getElementById("ind-distancia").textContent = "–";
-  document.getElementById("ind-tiempo").textContent = "–";
-  document.getElementById("ind-salida").textContent = "–";
-  document.getElementById("cuerpo-tabla").innerHTML = "";
-}
-
-function mostrarResultado(datos) {
-  limpiarResultado();
-  llenarTabla(datos.tabla);
-
-  if (!datos.encontrada) {
-    estado.ruta = null;
-    dibujarPlano();
-    mostrarMensaje("⚠ " + datos.mensaje, true);
-    return;
-  }
-
-  estado.ruta = datos.ruta;
-  dibujarPlano();
-
-  const nombreCriterio = datos.criterio === "distancia"
-    ? "Criterio: menor distancia (Dijkstra multifuente)"
-    : "Criterio alternativo: menos tramos (BFS)";
-  mostrarMensaje(nombreCriterio + " · " + datos.numero_tramos + " tramos", false);
-
-  // Ruta paso a paso con flechas
-  const contenedor = document.getElementById("ruta-pasos");
-  datos.ruta_nombres.forEach((nombre, i) => {
-    if (i > 0) {
-      const flecha = document.createElement("span");
-      flecha.className = "flecha";
-      flecha.textContent = "→";
-      contenedor.appendChild(flecha);
-    }
-    const paso = document.createElement("span");
-    paso.className = "paso" + (i === datos.ruta_nombres.length - 1 ? " final" : "");
-    paso.textContent = nombre;
-    contenedor.appendChild(paso);
-  });
-
-  document.getElementById("ind-distancia").textContent = datos.distancia_total;
-  document.getElementById("ind-tiempo").textContent = datos.tiempo_estimado;
-  document.getElementById("ind-salida").textContent = datos.salida_nombre;
-}
-
-function llenarTabla(tabla) {
-  const cuerpo = document.getElementById("cuerpo-tabla");
-  cuerpo.innerHTML = "";
-  for (const fila of tabla) {
-    const tr = document.createElement("tr");
-    const celdaNombre = document.createElement("td");
-    celdaNombre.textContent = fila.nombre;
-    const celdaSalida = document.createElement("td");
-    const celdaDistancia = document.createElement("td");
-    if (fila.salida === null) {
-      celdaSalida.textContent = "Sin salida disponible";
-      celdaSalida.className = "sin-salida";
-      celdaDistancia.textContent = "–";
-    } else {
-      celdaSalida.textContent = fila.salida;
-      celdaDistancia.textContent = fila.distancia;
-    }
-    tr.append(celdaNombre, celdaSalida, celdaDistancia);
-    cuerpo.appendChild(tr);
-  }
-}
-
-// ----------------------------------------------------------
-// Eventos e inicio
-// ----------------------------------------------------------
-selectorEdificio.addEventListener("change", () => cargarEdificio(selectorEdificio.value));
-selectorOrigen.addEventListener("change", () => elegirOrigen(selectorOrigen.value));
-selectorCriterio.addEventListener("change", () => { estado.ruta = null; dibujarPlano(); });
-botonCalcular.addEventListener("click", calcularRuta);
-
-cargarEdificios();
