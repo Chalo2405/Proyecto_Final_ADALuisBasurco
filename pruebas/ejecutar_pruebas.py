@@ -13,12 +13,15 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, RAIZ)
 
 from algoritmos.grafo import Grafo
-from algoritmos.dijkstra import calcular_ruta_evacuacion
+from algoritmos.dijkstra import calcular_ruta_evacuacion, dijkstra_multifuente, dijkstra_por_ambiente
+from experimentos.generador import generar_por_tamano
 from algoritmos.bfs import ruta_menos_tramos
 from algoritmos.dfs import ambientes_sin_salida
 
 RUTA_EJEMPLO = os.path.join(RAIZ, "datos", "ejemplo_propuesta.json")
 RUTA_PABELLON = os.path.join(RAIZ, "datos", "edificio_pabellon.json")
+RUTA_BIB_NODOS = os.path.join(RAIZ, "datos", "biblioteca_central_nodos.csv")
+RUTA_BIB_ARISTAS = os.path.join(RAIZ, "datos", "biblioteca_central_aristas.csv")
 
 LINEA = "=" * 64
 
@@ -139,11 +142,58 @@ def prueba_6():
     )
 
 
+def prueba_7():
+    g = Grafo().cargar_desde_json(RUTA_PABELLON).copia_sin_aristas([["E1", "P2A"], ["E2", "P2D"]])
+    sin_salida = sorted(ambientes_sin_salida(g, g.salidas()))
+    esperados = sorted(["P2A", "P2B", "P2C", "P2D", "A201", "A202", "A203", "A204", "L205"])
+    return mostrar(
+        7, "DFS - piso completo aislado por bloqueo de las dos escaleras",
+        ["Archivo: edificio_pabellon.json",
+         "Bloqueos: Escalera 1 – Pasillo 2A y Escalera 2 – Pasillo 2D"],
+        ["9 ambientes sin salida (todo el piso 2): " + ", ".join(esperados)],
+        [str(len(sin_salida)) + " ambientes sin salida: " + ", ".join(sin_salida)],
+        sin_salida == esperados,
+    )
+
+
+def prueba_8():
+    g = Grafo().cargar_desde_csv(RUTA_BIB_NODOS, RUTA_BIB_ARISTAS, "Biblioteca central")
+    r = calcular_ruta_evacuacion(g, "S301", g.salidas())
+    return mostrar(
+        8, "Carga desde CSV - biblioteca de 3 pisos (cálculo a mano)",
+        ["Archivos: biblioteca_central_nodos.csv y biblioteca_central_aristas.csv",
+         "Origen: Sala de tesis (piso 3)",
+         "A mano: a SP = 5+6+16+16+6+18+11+6 = 84 m | a SE = 5+18+18+18+6+16+16+7 = 104 m"],
+        ["Grafo cargado: 33 nodos, 35 aristas", "Salida: Salida principal", "Distancia: 84 m"],
+        ["Grafo cargado: " + str(len(g.nodos())) + " nodos, " + str(g.numero_aristas()) + " aristas",
+         "Salida: " + g.nombre_de(r["salida"]), "Distancia: " + str(r["distancia"]) + " m"],
+        len(g.nodos()) == 33 and r["distancia"] == 84 and r["salida"] == "SP",
+    )
+
+
+def prueba_9():
+    obtenido = []
+    correcto = True
+    for tamano in (100, 400, 1000):
+        g = generar_por_tamano(tamano)
+        iguales = dijkstra_multifuente(g, g.salidas())[0] == dijkstra_por_ambiente(g, g.salidas())[0]
+        correcto = correcto and iguales
+        obtenido.append(str(len(g.nodos())) + " nodos: " + ("distancias idénticas" if iguales else "DIFERENTES"))
+    return mostrar(
+        9, "Dijkstra multifuente (1 ejecución) vs Dijkstra por ambiente (V ejecuciones)",
+        ["Edificios sintéticos de ~100, ~400 y ~1000 nodos (generador con semilla fija)"],
+        ["En los 3 tamaños, ambas versiones dan las mismas distancias para todos los nodos"],
+        obtenido,
+        correcto,
+    )
+
+
 if __name__ == "__main__":
     print()
-    print("EVACÚA YA - PRUEBAS DE FUNCIONAMIENTO (primer avance)")
+    print("EVACÚA YA - PRUEBAS DE FUNCIONAMIENTO")
     print()
-    resultados = [prueba_1(), prueba_2(), prueba_3(), prueba_4(), prueba_5(), prueba_6()]
+    resultados = [prueba_1(), prueba_2(), prueba_3(), prueba_4(), prueba_5(), prueba_6(),
+                  prueba_7(), prueba_8(), prueba_9()]
     print(LINEA)
     print("RESUMEN: " + str(sum(resultados)) + " de " + str(len(resultados))
           + " pruebas correctas")
