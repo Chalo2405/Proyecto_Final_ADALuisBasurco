@@ -163,11 +163,11 @@ def prueba_8():
         8, "Carga desde CSV - biblioteca de 3 pisos (cálculo a mano)",
         ["Archivos: biblioteca_central_nodos.csv y biblioteca_central_aristas.csv",
          "Origen: Sala de tesis (piso 3)",
-         "A mano: a SP = 5+6+16+16+6+18+11+6 = 84 m | a SE = 5+18+18+18+6+16+16+7 = 104 m"],
-        ["Grafo cargado: 33 nodos, 35 aristas", "Salida: Salida principal", "Distancia: 84 m"],
+         "A mano: a SP = 5+6+16+16+6+18+9+6 = 82 m | a SE = 5+18+18+18+6+16+16+7 = 104 m"],
+        ["Grafo cargado: 33 nodos, 34 aristas", "Salida: Salida principal", "Distancia: 82 m"],
         ["Grafo cargado: " + str(len(g.nodos())) + " nodos, " + str(g.numero_aristas()) + " aristas",
          "Salida: " + g.nombre_de(r["salida"]), "Distancia: " + str(r["distancia"]) + " m"],
-        len(g.nodos()) == 33 and r["distancia"] == 84 and r["salida"] == "SP",
+        len(g.nodos()) == 33 and r["distancia"] == 82 and r["salida"] == "SP",
     )
 
 

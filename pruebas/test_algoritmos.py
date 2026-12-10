@@ -162,10 +162,10 @@ class PruebasCSV(unittest.TestCase):
         return ruta
 
     def test_carga_biblioteca(self):
-        """PRUEBA 8: la biblioteca en CSV se carga con 33 nodos, 35 aristas y 2 salidas."""
+        """PRUEBA 8: la biblioteca en CSV se carga con 33 nodos, 34 aristas y 2 salidas."""
         grafo = Grafo().cargar_desde_csv(RUTA_BIBLIOTECA_NODOS, RUTA_BIBLIOTECA_ARISTAS)
         self.assertEqual(len(grafo.nodos()), 33)
-        self.assertEqual(grafo.numero_aristas(), 35)
+        self.assertEqual(grafo.numero_aristas(), 34)
         self.assertEqual(sorted(grafo.salidas()), ["SE", "SP"])
         self.assertEqual(ambientes_sin_salida(grafo, grafo.salidas()), [])
 
@@ -173,14 +173,14 @@ class PruebasCSV(unittest.TestCase):
         """
         Sala de tesis (S301, piso 3) a mano:
           a) S301 -> P3A (5) -> EO3 (6) -> EO2 (16) -> EO1 (16) -> P1A (6)
-                  -> P1B (18) -> HALL (11) -> SP (6)                        = 84 m
+                  -> P1B (18) -> HALL (9) -> SP (6)                         = 82 m
           b) S301 -> P3A (5) -> P3B (18) -> P3C (18) -> P3D (18) -> EE3 (6)
                   -> EE2 (16) -> EE1 (16) -> SE (7)                         = 104 m
-        Mínimo: 84 m por la Salida principal.
+        Mínimo: 82 m por la Salida principal.
         """
         grafo = Grafo().cargar_desde_csv(RUTA_BIBLIOTECA_NODOS, RUTA_BIBLIOTECA_ARISTAS)
         resultado = calcular_ruta_evacuacion(grafo, "S301", grafo.salidas())
-        self.assertEqual(resultado["distancia"], 84)
+        self.assertEqual(resultado["distancia"], 82)
         self.assertEqual(resultado["salida"], "SP")
 
     def test_csv_con_errores(self):

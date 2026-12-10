@@ -7,8 +7,8 @@ S103,Mapoteca,aula,1,540,60
 P1C,Pasillo 1C,pasillo,1,540,140
 S104,Sala de cómputo 1,aula,1,720,60
 P1D,Pasillo 1D,pasillo,1,720,140
-EO1,Escalera oeste (piso 1),escalera,1,70,140
-EE1,Escalera este (piso 1),escalera,1,830,140
+EO1,Escalera oeste 1,escalera,1,60,140
+EE1,Escalera este 1,escalera,1,840,140
 S201,Sala de lectura 2,aula,2,180,310
 P2A,Pasillo 2A,pasillo,2,180,390
 S202,Cubículos 2,aula,2,360,310
@@ -17,8 +17,8 @@ S203,Videoteca,aula,2,540,310
 P2C,Pasillo 2C,pasillo,2,540,390
 S204,Sala de cómputo 2,aula,2,720,310
 P2D,Pasillo 2D,pasillo,2,720,390
-EO2,Escalera oeste (piso 2),escalera,2,70,390
-EE2,Escalera este (piso 2),escalera,2,830,390
+EO2,Escalera oeste 2,escalera,2,60,390
+EE2,Escalera este 2,escalera,2,840,390
 S301,Sala de tesis,aula,3,180,560
 P3A,Pasillo 3A,pasillo,3,180,640
 S302,Cubículos 3,aula,3,360,560
@@ -27,8 +27,8 @@ S303,Archivo histórico,aula,3,540,560
 P3C,Pasillo 3C,pasillo,3,540,640
 S304,Sala de lectura 3,aula,3,720,560
 P3D,Pasillo 3D,pasillo,3,720,640
-EO3,Escalera oeste (piso 3),escalera,3,70,640
-EE3,Escalera este (piso 3),escalera,3,830,640
-HALL,Hall de ingreso,hall,1,450,200
-SP,Salida principal,salida,1,450,255
-SE,Salida de emergencia este,salida,1,920,140
+EO3,Escalera oeste 3,escalera,3,60,640
+EE3,Escalera este 3,escalera,3,840,640
+HALL,Hall de ingreso,hall,1,450,140
+SP,Salida principal,salida,1,450,215
+SE,Salida de emergencia este,salida,1,840,60
