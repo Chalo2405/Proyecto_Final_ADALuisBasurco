@@ -14,12 +14,17 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, RAIZ)
 
 from algoritmos.grafo import Grafo
-from algoritmos.dijkstra import calcular_ruta_evacuacion
+import tempfile
+
+from algoritmos.dijkstra import (calcular_ruta_evacuacion, dijkstra_multifuente,
+                                 dijkstra_por_ambiente, dijkstra_un_origen)
 from algoritmos.bfs import ruta_menos_tramos
 from algoritmos.dfs import ambientes_sin_salida
 
 RUTA_EJEMPLO = os.path.join(RAIZ, "datos", "ejemplo_propuesta.json")
 RUTA_PABELLON = os.path.join(RAIZ, "datos", "edificio_pabellon.json")
+RUTA_BIBLIOTECA_NODOS = os.path.join(RAIZ, "datos", "biblioteca_central_nodos.csv")
+RUTA_BIBLIOTECA_ARISTAS = os.path.join(RAIZ, "datos", "biblioteca_central_aristas.csv")
 
 
 def cargar(ruta):
@@ -128,6 +133,100 @@ class PruebasDFS(unittest.TestCase):
         """En el pabellón completo, todos los ambientes tienen salida."""
         grafo = cargar(RUTA_PABELLON)
         self.assertEqual(ambientes_sin_salida(grafo, grafo.salidas()), [])
+
+
+class PruebasDFSCompleto(unittest.TestCase):
+
+    def test_dfs_piso_aislado(self):
+        """
+        PRUEBA 7: en el pabellón se bloquean las DOS escaleras en el piso 2
+        (Escalera 1 - Pasillo 2A y Escalera 2 - Pasillo 2D). Todo el piso 2
+        queda aislado: 4 pasillos + 4 aulas + 1 laboratorio = 9 ambientes.
+        """
+        grafo = cargar(RUTA_PABELLON).copia_sin_aristas([["E1", "P2A"], ["E2", "P2D"]])
+        sin_salida = ambientes_sin_salida(grafo, grafo.salidas())
+        self.assertEqual(sorted(sin_salida),
+                         sorted(["P2A", "P2B", "P2C", "P2D", "A201", "A202", "A203", "A204", "L205"]))
+        # Dijkstra coincide: esos 9 ambientes quedan con distancia infinita
+        distancia = dijkstra_multifuente(grafo, grafo.salidas())[0]
+        infinitos = [n for n in grafo.nodos() if distancia[n] == float("inf")]
+        self.assertEqual(sorted(infinitos), sorted(sin_salida))
+
+
+class PruebasCSV(unittest.TestCase):
+
+    def escribir(self, carpeta, nombre, texto):
+        ruta = os.path.join(carpeta, nombre)
+        with open(ruta, "w", encoding="utf-8") as archivo:
+            archivo.write(texto)
+        return ruta
+
+    def test_carga_biblioteca(self):
+        """PRUEBA 8: la biblioteca en CSV se carga con 33 nodos, 35 aristas y 2 salidas."""
+        grafo = Grafo().cargar_desde_csv(RUTA_BIBLIOTECA_NODOS, RUTA_BIBLIOTECA_ARISTAS)
+        self.assertEqual(len(grafo.nodos()), 33)
+        self.assertEqual(grafo.numero_aristas(), 35)
+        self.assertEqual(sorted(grafo.salidas()), ["SE", "SP"])
+        self.assertEqual(ambientes_sin_salida(grafo, grafo.salidas()), [])
+
+    def test_biblioteca_calculo_a_mano(self):
+        """
+        Sala de tesis (S301, piso 3) a mano:
+          a) S301 -> P3A (5) -> EO3 (6) -> EO2 (16) -> EO1 (16) -> P1A (6)
+                  -> P1B (18) -> HALL (11) -> SP (6)                        = 84 m
+          b) S301 -> P3A (5) -> P3B (18) -> P3C (18) -> P3D (18) -> EE3 (6)
+                  -> EE2 (16) -> EE1 (16) -> SE (7)                         = 104 m
+        Mínimo: 84 m por la Salida principal.
+        """
+        grafo = Grafo().cargar_desde_csv(RUTA_BIBLIOTECA_NODOS, RUTA_BIBLIOTECA_ARISTAS)
+        resultado = calcular_ruta_evacuacion(grafo, "S301", grafo.salidas())
+        self.assertEqual(resultado["distancia"], 84)
+        self.assertEqual(resultado["salida"], "SP")
+
+    def test_csv_con_errores(self):
+        """El CSV se rechaza con un mensaje claro: distancia negativa, nodo inexistente o sin salidas."""
+        with tempfile.TemporaryDirectory() as carpeta:
+            nodos = self.escribir(carpeta, "n.csv",
+                                  "id,nombre,tipo,piso,x,y\nA,Aula,aula,1,0,0\nS,Salida,salida,1,9,0\n")
+            negativa = self.escribir(carpeta, "a1.csv", "origen,destino,distancia\nA,S,-4\n")
+            inexistente = self.escribir(carpeta, "a2.csv", "origen,destino,distancia\nA,X,4\n")
+            with self.assertRaisesRegex(ValueError, "negativa"):
+                Grafo().cargar_desde_csv(nodos, negativa)
+            with self.assertRaisesRegex(ValueError, "no existe"):
+                Grafo().cargar_desde_csv(nodos, inexistente)
+
+            sin_salidas = self.escribir(carpeta, "n2.csv", "id,nombre,tipo,piso,x,y\nA,Aula,aula,1,0,0\n")
+            vacia = self.escribir(carpeta, "a3.csv", "origen,destino,distancia\n")
+            with self.assertRaisesRegex(ValueError, "salida"):
+                Grafo().cargar_desde_csv(sin_salidas, vacia)
+
+
+class PruebasComparacionDijkstra(unittest.TestCase):
+
+    def test_multifuente_igual_a_por_ambiente(self):
+        """
+        PRUEBA 9: en edificios sintéticos de 3 tamaños, el Dijkstra multifuente
+        (1 ejecución) da EXACTAMENTE las mismas distancias que ejecutar Dijkstra
+        por cada ambiente (V ejecuciones).
+        """
+        from experimentos.generador import generar_por_tamano
+        for tamano in (100, 400, 1000):
+            grafo = generar_por_tamano(tamano)
+            salidas = grafo.salidas()
+            dist_multi = dijkstra_multifuente(grafo, salidas)[0]
+            dist_por = dijkstra_por_ambiente(grafo, salidas)[0]
+            self.assertEqual(dist_multi, dist_por, "difieren con " + str(tamano) + " nodos")
+
+    def test_por_ambiente_con_bloqueos(self):
+        """También coinciden cuando hay pasillos bloqueados y ambientes aislados."""
+        grafo = cargar(RUTA_PABELLON).copia_sin_aristas([["E1", "P2A"], ["P1B", "HALL"]])
+        salidas = grafo.salidas()
+        self.assertEqual(dijkstra_multifuente(grafo, salidas)[0], dijkstra_por_ambiente(grafo, salidas)[0])
+
+    def test_un_origen_mejor_caso(self):
+        """Mejor caso: si el origen ya es una salida, termina de inmediato con 0 m."""
+        grafo = cargar(RUTA_PABELLON)
+        self.assertEqual(dijkstra_un_origen(grafo, "SP", grafo.salidas()), (0, "SP"))
 
 
 if __name__ == "__main__":
