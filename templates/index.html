@@ -8,94 +8,203 @@
 </head>
 <body>
 
-  <header class="encabezado">
-    <h1>Evacúa Ya</h1>
-    <p>Cálculo de rutas de evacuación en edificios · Dijkstra multifuente</p>
+  <!-- Encabezado con forma de placa de señalización de salida -->
+  <header class="cabecera">
+    <div class="placa">
+      <svg class="placa-icono" viewBox="0 0 48 48" aria-hidden="true">
+        <rect x="27" y="7" width="15" height="34" rx="1.5" fill="none" stroke="currentColor" stroke-width="3.5"/>
+        <path d="M6 24h17m-7-8 8 8-8 8" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <div>
+        <h1>Evacúa Ya</h1>
+        <p>Rutas de evacuación por el camino más corto</p>
+      </div>
+    </div>
+
+    <nav class="pestanas" aria-label="Vistas">
+      <button class="pestana activa" data-vista="vista-rutas" aria-selected="true">Rutas</button>
+      <button class="pestana" data-vista="vista-rendimiento" aria-selected="false">Rendimiento de los algoritmos</button>
+    </nav>
   </header>
 
-  <main class="contenedor">
+  <!-- ===================== VISTA 1: RUTAS ===================== -->
+  <main id="vista-rutas" class="vista vista-rutas">
 
-    <!-- Panel izquierdo: controles -->
-    <section class="tarjeta panel-control">
-      <h2>Configuración</h2>
-
-      <label for="selector-edificio">Edificio</label>
-      <select id="selector-edificio"></select>
-
-      <label for="selector-origen">Ambiente de origen</label>
-      <select id="selector-origen"></select>
-
-      <label for="selector-criterio">Criterio</label>
-      <select id="selector-criterio">
-        <option value="distancia">Menor distancia – Dijkstra</option>
-        <option value="tramos">Menos tramos – BFS</option>
-      </select>
-
-      <div class="titulo-conexiones">
-        <span>Conexiones bloqueadas</span>
-        <small id="contador-bloqueadas">0 marcadas</small>
+    <aside class="panel">
+      <div class="campo">
+        <label for="selector-edificio">Edificio</label>
+        <select id="selector-edificio"></select>
       </div>
-      <div id="lista-conexiones" class="lista-conexiones"></div>
+
+      <div class="campo">
+        <label for="selector-origen">¿Dónde está la persona?</label>
+        <select id="selector-origen"></select>
+        <small class="ayuda">También puede hacer clic en un ambiente del plano.</small>
+      </div>
+
+      <fieldset class="campo criterio">
+        <legend>Buscar la ruta con</legend>
+        <label class="opcion">
+          <input type="radio" name="criterio" value="distancia" checked>
+          <span><strong>Menor distancia</strong>Dijkstra multifuente</span>
+        </label>
+        <label class="opcion">
+          <input type="radio" name="criterio" value="tramos">
+          <span><strong>Menos tramos</strong>BFS</span>
+        </label>
+      </fieldset>
 
       <button id="boton-calcular" class="boton-principal">Calcular ruta</button>
-    </section>
 
-    <!-- Panel derecho: plano y resultados -->
-    <section class="columna-derecha">
+      <section class="bloqueos">
+        <div class="bloqueos-cabecera">
+          <h2>Conexiones bloqueadas</h2>
+          <button id="boton-desbloquear" class="enlace" type="button">Desbloquear todas</button>
+        </div>
+        <p class="ayuda" id="contador-bloqueadas">Ninguna. Haga clic en una línea del plano para bloquearla.</p>
+        <input id="filtro-conexiones" class="filtro" type="search" placeholder="Filtrar conexiones…" aria-label="Filtrar conexiones">
+        <div id="lista-conexiones" class="lista-conexiones"></div>
+      </section>
 
-      <div class="tarjeta">
-        <div class="cabecera-plano">
+      <details class="cargar-csv">
+        <summary>Cargar un plano desde CSV</summary>
+        <form id="formulario-csv">
+          <div class="campo">
+            <label for="csv-nombre">Nombre del edificio</label>
+            <input id="csv-nombre" name="nombre" type="text" placeholder="Pabellón de ingeniería" required>
+          </div>
+          <div class="campo">
+            <label for="csv-nodos">Archivo de ambientes</label>
+            <input id="csv-nodos" name="nodos" type="file" accept=".csv" required>
+            <small class="ayuda">Columnas: id, nombre, tipo, piso, x, y</small>
+          </div>
+          <div class="campo">
+            <label for="csv-aristas">Archivo de conexiones</label>
+            <input id="csv-aristas" name="aristas" type="file" accept=".csv" required>
+            <small class="ayuda">Columnas: origen, destino, distancia (en metros, no negativa)</small>
+          </div>
+          <button class="boton-secundario" type="submit">Cargar plano</button>
+          <p id="mensaje-csv" class="mensaje-csv" role="status"></p>
+        </form>
+      </details>
+    </aside>
+
+    <section class="contenido">
+
+      <!-- Plano tipo "Usted está aquí" -->
+      <figure class="lamina">
+        <figcaption class="lamina-cabecera">
           <h2 id="titulo-plano">Plano</h2>
-          <small>Clic en un nodo: elegir origen · Clic en una conexión: bloquear</small>
-        </div>
-        <svg id="plano" class="plano" viewBox="0 0 900 600"></svg>
+          <span id="resumen-plano" class="resumen-plano"></span>
+        </figcaption>
 
-        <div class="leyenda">
-          <span><i class="punto aula"></i>Aula</span>
-          <span><i class="punto pasillo"></i>Pasillo / Hall</span>
-          <span><i class="punto escalera"></i>Escalera</span>
-          <span><i class="punto salida"></i>Salida</span>
-          <span><i class="linea-ruta"></i>Ruta calculada</span>
-          <span><i class="linea-bloqueada"></i>Bloqueada</span>
-        </div>
-      </div>
+        <div id="estado-dfs" class="estado-dfs" role="status"></div>
 
-      <div class="tarjeta" id="tarjeta-resultado">
-        <h2>Resultado</h2>
-        <p id="mensaje-resultado" class="mensaje">
-          Elija un ambiente de origen y presione «Calcular ruta».
-        </p>
-        <div id="ruta-pasos" class="ruta-pasos"></div>
+        <svg id="plano" class="plano" viewBox="0 0 900 600" role="img" aria-label="Plano del edificio"></svg>
 
-        <div class="indicadores">
-          <div class="indicador">
-            <span class="valor" id="ind-distancia">–</span>
-            <span class="etiqueta">Distancia total (m)</span>
-          </div>
-          <div class="indicador">
-            <span class="valor" id="ind-tiempo">–</span>
-            <span class="etiqueta">Tiempo estimado (s)</span>
-          </div>
-          <div class="indicador">
-            <span class="valor valor-texto" id="ind-salida">–</span>
-            <span class="etiqueta">Salida asignada</span>
-          </div>
+        <ul class="leyenda" aria-label="Leyenda">
+          <li><i class="simbolo aula"></i>Aula o sala</li>
+          <li><i class="simbolo pasillo"></i>Pasillo o hall</li>
+          <li><i class="simbolo escalera"></i>Escalera</li>
+          <li><i class="simbolo salida"></i>Salida</li>
+          <li><i class="simbolo ruta"></i>Ruta de evacuación</li>
+          <li><i class="simbolo bloqueada"></i>Conexión bloqueada</li>
+          <li><i class="simbolo aislado"></i>Ambiente sin salida</li>
+        </ul>
+      </figure>
+
+      <!-- Resultado -->
+      <section id="resultado" class="resultado" aria-live="polite">
+        <p id="mensaje-resultado" class="mensaje">Elija dónde está la persona y presione «Calcular ruta».</p>
+
+        <div id="bloque-ruta" class="bloque-ruta" hidden>
+          <dl class="cifras">
+            <div><dt>Distancia</dt><dd><span id="cifra-distancia">–</span><small>m</small></dd></div>
+            <div><dt>Tiempo caminando</dt><dd><span id="cifra-tiempo">–</span><small>s</small></dd></div>
+            <div class="cifra-salida"><dt>Salida</dt><dd id="cifra-salida">–</dd></div>
+          </dl>
+
+          <h3>Recorrido</h3>
+          <ol id="itinerario" class="itinerario"></ol>
+
+          <h3>Dijkstra frente a BFS</h3>
+          <table class="comparacion">
+            <thead><tr><th>Criterio</th><th>Distancia</th><th>Tramos</th><th>Salida</th></tr></thead>
+            <tbody id="cuerpo-comparacion"></tbody>
+          </table>
+          <p id="nota-comparacion" class="ayuda"></p>
         </div>
 
         <details class="plegable">
-          <summary>Salida asignada a cada ambiente</summary>
-          <table>
-            <thead>
-              <tr><th>Ambiente</th><th>Salida más cercana</th><th>Distancia (m)</th></tr>
-            </thead>
+          <summary>Salida asignada a cada ambiente <span class="ayuda">(una sola ejecución de Dijkstra multifuente)</span></summary>
+          <table class="tabla-salidas">
+            <thead><tr><th>Ambiente</th><th>Salida más cercana</th><th>Distancia (m)</th></tr></thead>
             <tbody id="cuerpo-tabla"></tbody>
           </table>
         </details>
-      </div>
+      </section>
+    </section>
+  </main>
 
+  <!-- ===================== VISTA 2: RENDIMIENTO ===================== -->
+  <main id="vista-rendimiento" class="vista vista-rendimiento" hidden>
+    <section class="intro-rendimiento">
+      <h2>¿Cuánto tardan los algoritmos cuando el edificio crece?</h2>
+      <p>
+        Se generan edificios sintéticos cada vez más grandes y se mide el tiempo real de cada algoritmo
+        (mediana de varias ejecuciones). La comparación principal es entre <strong>Dijkstra multifuente</strong>,
+        que calcula la salida de todos los ambientes en una sola ejecución, y la forma directa:
+        <strong>ejecutar Dijkstra una vez por cada ambiente</strong>.
+      </p>
+      <div class="acciones-rendimiento">
+        <button id="boton-medir" class="boton-secundario">Medir de nuevo en este equipo</button>
+        <span id="estado-medicion" class="ayuda" role="status"></span>
+      </div>
+    </section>
+
+    <section class="grafico-bloque">
+      <h3>Una ejecución frente a una por ambiente</h3>
+      <p class="ayuda">Escala logarítmica en ambos ejes: una pendiente el doble de inclinada significa crecimiento cuadrático.</p>
+      <svg id="grafico-comparacion" class="grafico" viewBox="0 0 720 340" role="img" aria-label="Gráfico de tiempos: multifuente contra por ambiente"></svg>
+    </section>
+
+    <section class="grafico-bloque">
+      <h3>Crecimiento de Dijkstra multifuente, BFS y DFS</h3>
+      <p class="ayuda">Escala lineal: una recta indica crecimiento casi proporcional al tamaño del edificio.</p>
+      <svg id="grafico-crecimiento" class="grafico" viewBox="0 0 720 340" role="img" aria-label="Gráfico de tiempos de los tres algoritmos"></svg>
+    </section>
+
+    <section class="grafico-bloque">
+      <h3>Tiempos medidos (ms)</h3>
+      <div class="tabla-desplazable">
+        <table class="tabla-tiempos">
+          <thead>
+            <tr><th>Nodos (V)</th><th>Aristas (E)</th><th>Multifuente</th><th>Por ambiente</th><th>Veces más rápido</th><th>BFS</th><th>DFS</th><th>¿Mismas distancias?</th></tr>
+          </thead>
+          <tbody id="cuerpo-tiempos"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="grafico-bloque">
+      <h3>¿Se cumple la complejidad teórica?</h3>
+      <p class="ayuda">
+        Cada columna divide el tiempo medido entre la fórmula teórica (en nanosegundos).
+        Si el número se mantiene parecido mientras V crece, el algoritmo se comporta como predice la teoría.
+      </p>
+      <div class="tabla-desplazable">
+        <table class="tabla-tiempos">
+          <thead>
+            <tr><th>Nodos (V)</th><th>Multifuente ÷ (V+E)·log V</th><th>Por ambiente ÷ V·(V+E)·log V</th><th>BFS ÷ (V+E)</th><th>DFS ÷ (V+E)</th></tr>
+          </thead>
+          <tbody id="cuerpo-constantes"></tbody>
+        </table>
+      </div>
+      <div id="conclusion-rendimiento" class="conclusion"></div>
     </section>
   </main>
 
   <script src="{{ url_for('static', filename='app.js') }}"></script>
+  <script src="{{ url_for('static', filename='rendimiento.js') }}"></script>
 </body>
 </html>
