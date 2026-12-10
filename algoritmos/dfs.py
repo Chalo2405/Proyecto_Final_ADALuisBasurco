@@ -1,9 +1,9 @@
 """
 DFS (búsqueda en profundidad): validación de conectividad.
 
-ESTADO: implementación PARCIAL (primer avance). Solo existe la función
-básica ambientes_sin_salida(); su integración al frontend queda pendiente
-para la semana 15.
+Responde la pregunta: con los pasillos bloqueados, ¿qué ambientes quedaron
+SIN NINGUNA salida? La interfaz lo usa cada vez que se bloquea o desbloquea
+una conexión, y marca en el plano los ambientes aislados.
 """
 
 
