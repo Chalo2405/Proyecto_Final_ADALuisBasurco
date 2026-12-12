@@ -8,6 +8,8 @@ aulas, pasillos, escaleras, hall y salidas; aristas = conexiones con su distanci
 el sistema determina para cada ambiente la **ruta más corta hacia la salida más cercana** y la
 **recalcula** cuando un pasillo o una escalera queda bloqueado.
 
+**Aplicación publicada:** <https://evacua-ya.vercel.app>
+
 ## Algoritmos implementados
 
 Todos están implementados desde cero. De la librería estándar solo se usan `heapq` (cola de
@@ -64,12 +66,32 @@ Luego abrir <http://127.0.0.1:5000> en el navegador.
 > **Nota para macOS:** el puerto 5000 suele estar ocupado por el «Receptor AirPlay».
 > En ese caso: `PUERTO=5050 python app.py` y abrir <http://127.0.0.1:5050>.
 
+## Despliegue en la nube (Vercel)
+
+La aplicación está publicada en <https://evacua-ya.vercel.app>. Vercel importa el objeto
+`app` de `app.py` y lo atiende como una función serverless de Python; `requirements.txt`
+indica la dependencia (Flask) y `.vercelignore` excluye el entorno virtual.
+
+Para volver a publicarla después de un cambio:
+
+```bash
+npx vercel login          # solo la primera vez
+npx vercel deploy --prod
+```
+
+En Vercel el disco del proyecto es de solo lectura: los planos que se suben por CSV se
+guardan en `/tmp` y duran mientras la instancia del servidor siga activa. Los edificios de
+la carpeta `datos/` están siempre disponibles.
+
 ## Pruebas
 
 ```bash
-python -m unittest discover -s pruebas -v     # 23 pruebas unitarias (algoritmos + API)
-python pruebas/ejecutar_pruebas.py             # 9 pruebas de funcionamiento, en formato legible
+python -m unittest discover -s pruebas -v     # 27 pruebas unitarias (algoritmos + API)
+python pruebas/ejecutar_pruebas.py             # 10 pruebas de funcionamiento, en formato legible
 ```
+
+Incluyen recálculos con 3, 4 y 5 pasillos bloqueados a la vez y edificios sintéticos de hasta
+2 000 nodos con el 5 % de sus conexiones bloqueadas al azar.
 
 ## Análisis experimental
 
