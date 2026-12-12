@@ -4,6 +4,9 @@ Servidor Flask de Evacúa Ya.
 Ejecutar:  python app.py   y abrir  http://127.0.0.1:5000
 (en macOS, si el puerto 5000 está ocupado:  PUERTO=5050 python app.py)
 
+En la nube (Vercel) no se ejecuta este archivo directamente: Vercel importa el
+objeto `app` y lo atiende como una función serverless.
+
 El servidor es el "puente" entre la página web (JavaScript) y los algoritmos
 (Python): la página envía los datos por los endpoints /api/... y recibe los
 resultados en formato JSON.
@@ -24,7 +27,15 @@ from experimentos.medir_tiempos import ejecutar_experimentos, CARPETA_RESULTADOS
 
 RAIZ = os.path.dirname(os.path.abspath(__file__))
 CARPETA_DATOS = os.path.join(RAIZ, "datos")
-CARPETA_SUBIDOS = os.path.join(CARPETA_DATOS, "subidos")  # planos cargados desde la web
+
+# Vercel define la variable VERCEL. Allí el disco del proyecto es de solo lectura
+# y lo único escribible es /tmp, que además es temporal: los planos subidos duran
+# mientras la instancia del servidor siga activa.
+EN_LA_NUBE = bool(os.environ.get("VERCEL"))
+if EN_LA_NUBE:
+    CARPETA_SUBIDOS = os.path.join(tempfile.gettempdir(), "evacua_ya_subidos")
+else:
+    CARPETA_SUBIDOS = os.path.join(CARPETA_DATOS, "subidos")  # planos cargados desde la web
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024  # archivos CSV de hasta 2 MB

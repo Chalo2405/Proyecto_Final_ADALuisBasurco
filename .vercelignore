@@ -1,0 +1,10 @@
+# Archivos que no se suben a Vercel
+.venv/
+venv/
+__pycache__/
+*.pyc
+.DS_Store
+.claude/
+INFORME_AVANCE.md
+datos/subidos/
+pruebas/_subidos_prueba/
