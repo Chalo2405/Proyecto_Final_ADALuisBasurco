@@ -188,12 +188,38 @@ def prueba_9():
     )
 
 
+def prueba_10():
+    base = Grafo().cargar_desde_json(RUTA_PABELLON)
+    bloqueos = [["P1B", "HALL"], ["P1A", "SO"], ["P1C", "P1D"], ["P1C", "HALL"], ["E2", "P2D"]]
+    g3 = base.copia_sin_aristas(bloqueos[:3])
+    g4 = base.copia_sin_aristas(bloqueos[:4])
+    g5 = base.copia_sin_aristas(bloqueos)
+    r3 = calcular_ruta_evacuacion(g3, "A102", g3.salidas())
+    r4 = calcular_ruta_evacuacion(g4, "A102", g4.salidas())
+    sin_salida = ambientes_sin_salida(g5, g5.salidas())
+    return mostrar(
+        10, "Varios pasillos bloqueados a la vez (3, 4 y 5 bloqueos)",
+        ["Archivo: edificio_pabellon.json | Origen: Aula 102",
+         "Bloqueos 1 a 3: Pasillo 1B – Hall, Pasillo 1A – Salida oeste, Pasillo 1C – Pasillo 1D",
+         "Bloqueo 4: Pasillo 1C – Hall | Bloqueo 5: Escalera 2 – Pasillo 2D"],
+        ["3 bloqueos: Salida principal, 4+18+12+4+4 = 42 m",
+         "4 bloqueos: Salida de emergencia este por el piso 2, 4+18+6+14+18+18+18+14+6+10 = 126 m",
+         "5 bloqueos: 17 ambientes sin salida (DFS)"],
+        ["3 bloqueos: " + g3.nombre_de(r3["salida"]) + ", " + str(r3["distancia"]) + " m",
+         "4 bloqueos: " + g4.nombre_de(r4["salida"]) + ", " + str(r4["distancia"]) + " m | "
+         + nombres(g4, r4["ruta"]),
+         "5 bloqueos: " + str(len(sin_salida)) + " ambientes sin salida"],
+        r3["distancia"] == 42 and r4["distancia"] == 126 and r4["salida"] == "SE"
+        and len(sin_salida) == 17,
+    )
+
+
 if __name__ == "__main__":
     print()
     print("EVACÚA YA - PRUEBAS DE FUNCIONAMIENTO")
     print()
     resultados = [prueba_1(), prueba_2(), prueba_3(), prueba_4(), prueba_5(), prueba_6(),
-                  prueba_7(), prueba_8(), prueba_9()]
+                  prueba_7(), prueba_8(), prueba_9(), prueba_10()]
     print(LINEA)
     print("RESUMEN: " + str(sum(resultados)) + " de " + str(len(resultados))
           + " pruebas correctas")
