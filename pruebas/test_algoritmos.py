@@ -229,5 +229,77 @@ class PruebasComparacionDijkstra(unittest.TestCase):
         self.assertEqual(dijkstra_un_origen(grafo, "SP", grafo.salidas()), (0, "SP"))
 
 
+class PruebasVariosBloqueos(unittest.TestCase):
+    """Varios pasillos bloqueados a la vez, en el pabellón y en edificios grandes."""
+
+    BLOQUEOS_3 = [["P1B", "HALL"], ["P1A", "SO"], ["P1C", "P1D"]]
+
+    def test_tres_bloqueos(self):
+        """
+        PRUEBA 10a: desde el Aula 102 con 3 bloqueos a la vez. La ruta rodea el
+        bloqueo por el Pasillo 1C: 4 + 18 + 12 + 4 + 4 = 42 m hasta la Salida principal.
+        """
+        grafo = cargar(RUTA_PABELLON).copia_sin_aristas(self.BLOQUEOS_3)
+        resultado = calcular_ruta_evacuacion(grafo, "A102", grafo.salidas())
+        self.assertEqual(resultado["ruta"], ["A102", "P1B", "P1C", "HALL", "PI", "SP"])
+        self.assertEqual(resultado["distancia"], 42)
+
+    def test_cuatro_bloqueos_ruta_por_el_segundo_piso(self):
+        """
+        PRUEBA 10b: con un 4.° bloqueo (Pasillo 1C - Hall) el único camino sube al
+        piso 2, lo cruza y baja por la escalera este:
+        4 + 18 + 6 + 14 + 18 + 18 + 18 + 14 + 6 + 10 = 126 m hasta la salida este.
+        """
+        grafo = cargar(RUTA_PABELLON).copia_sin_aristas(self.BLOQUEOS_3 + [["P1C", "HALL"]])
+        resultado = calcular_ruta_evacuacion(grafo, "A102", grafo.salidas())
+        self.assertEqual(resultado["salida"], "SE")
+        self.assertEqual(resultado["distancia"], 126)
+        self.assertIn("P2B", resultado["ruta"])
+        self.assertEqual(ambientes_sin_salida(grafo, grafo.salidas()), [])
+
+    def test_cinco_bloqueos_ambientes_sin_salida(self):
+        """
+        PRUEBA 10c: con un 5.° bloqueo (Escalera 2 - Pasillo 2D) quedan encerrados
+        17 ambientes (el lado oeste del piso 1 y todo el piso 2). DFS los detecta y
+        Dijkstra informa que no hay salida, sin fallar.
+        """
+        bloqueos = self.BLOQUEOS_3 + [["P1C", "HALL"], ["E2", "P2D"]]
+        grafo = cargar(RUTA_PABELLON).copia_sin_aristas(bloqueos)
+        sin_salida = ambientes_sin_salida(grafo, grafo.salidas())
+        self.assertEqual(len(sin_salida), 17)
+        self.assertIn("A202", sin_salida)
+        self.assertNotIn("A104", sin_salida)
+        self.assertIsNone(calcular_ruta_evacuacion(grafo, "A102", grafo.salidas())["ruta"])
+
+    def test_edificio_grande_con_muchos_bloqueos(self):
+        """
+        PRUEBA 10d: en edificios sintéticos de ~500 a ~2 000 nodos se bloquea al azar
+        el 5 % de las conexiones (semilla fija). En todos los casos:
+          - Dijkstra multifuente y Dijkstra por ambiente dan las mismas distancias;
+          - DFS marca exactamente los ambientes con distancia infinita;
+          - BFS nunca usa más tramos que la ruta de Dijkstra.
+        """
+        import random
+        from experimentos.generador import generar_por_tamano
+        from algoritmos.dijkstra import INFINITO, reconstruir_ruta
+        azar = random.Random(15)
+        for tamano in (500, 1000, 2000):
+            base = generar_por_tamano(tamano)
+            aristas = [[a, b] for a in base.nodos() for b, _ in base.vecinos(a) if a < b]
+            bloqueadas = azar.sample(aristas, len(aristas) // 20)
+            grafo = base.copia_sin_aristas(bloqueadas)
+            salidas = grafo.salidas()
+
+            distancia, previo, _ = dijkstra_multifuente(grafo, salidas)
+            self.assertEqual(distancia, dijkstra_por_ambiente(grafo, salidas)[0])
+
+            infinitos = {v for v, d in distancia.items() if d == INFINITO}
+            self.assertEqual(set(ambientes_sin_salida(grafo, salidas)), infinitos)
+
+            for origen in azar.sample(sorted(set(distancia) - infinitos), 20):
+                _, tramos_bfs = ruta_menos_tramos(grafo, origen, salidas)
+                self.assertLessEqual(tramos_bfs, len(reconstruir_ruta(previo, origen)) - 1)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
